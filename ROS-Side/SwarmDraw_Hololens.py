@@ -29,10 +29,10 @@ Class that handles the feedback from the hololens and converting drawn paths int
 
 class swarmdraw_ARserver:
     def __init__(self):
-        self.cf_paths = {"cf1":Path()} # crazyflie string name and its associated path to execute 
+        self.cf_paths = {} # crazyflie string name and its associated path to execute 
         self.allxy_datalocal = [] # data for all the positions recorded from the hololens
         self.processing = True # status of the path processing, buffered to reduce number of times we callback
-        self.cf_exec = {"cf1":None} # crazyflies string name and its associated Crazyflie class
+        self.cf_exec = {} # crazyflies string name and its associated Crazyflie class
         self.init_swarm()
 
         self.path_pub = PathList()
@@ -53,6 +53,8 @@ class swarmdraw_ARserver:
         rospy.loginfo("init complete")
     '''
     '''
+
+
     def publish_self(self):
         self.publisher.publish(self.path_pub)
         ids = self.cf_paths.keys()
@@ -116,7 +118,6 @@ class swarmdraw_ARserver:
         except AttributeError:
             rospy.logerr("crazyswarm class not initialized yet or missing! ")
 
-
     def end_all(self):
         if self.processing:
             rospy.logwarn("Crazyswarm class obj was called while still processing ")
@@ -151,10 +152,11 @@ class swarmdraw_ARserver:
             return
         print('emergency func called')
         try:
+            self.processing = True
             rospy.logerr("emergency step was called, ending flight & program, reboot crazyflie's and re-run when safe")
             self.swarm.emergency()
         except AttributeError:
-            rospy.logerr("crazyswarm class not initialized yet or missing! ")
+            rospy.logerr("crazyswarm class not initializ ed yet or missing! ")
         # pubem = rospy.Publis/her('status',String)
         # rospy.logerr("published the status to the hololens for 20 steps")
         # pubem.publish("END")
@@ -177,7 +179,7 @@ class swarmdraw_ARserver:
             for id in all_ids:
                 self.cf_paths.update({f"cf{id}": Path()})
                 # self.cf_paths[f"cf{id}"] = Path()
-                self.cf_exec[f"cf{id}"] = self.swarm.crazyfliesbyid[id]  # we get each crazyflie by its id and pair it to a string name to call later
+                self.cf_exec[f"cf{id}"] = self.all_cfs.crazyfliesById[id]  # we get each crazyflie by its id and pair it to a string name to call later
             # rospy.logerr(f"Crazyflie cf{id} was not found in CrazySwarm class, ensure it is connected")
             # rospy.logwarn("/")
         rospy.loginfo("fetched all crazyflie id's from crazyflies.yaml")
@@ -250,7 +252,7 @@ class swarmdraw_ARserver:
         print(f'cf keys active are {self.cf_paths.keys()} and {self.cf_exec.keys()}')
 
         self.cf_paths[cf_id] = TrajectoryF # save the trajectory into hash for reference in execution
-        self.cf_exec[cf_id].uploadTrajectory(trajectoryId=self.parsed(cf_id),trajectory=trajectory_) # load trajectory into the cf's class for execution
+        self.cf_exec[cf_id].uploadTrajectory(trajectoryId=0,pieceOffset=0,trajectory=trajectory_) # load trajectory into the cf's class for execution
         time.sleep(2)
         rospy.logwarn(f'callback re-enabled since execution finished fully, path was saved for {cf_id}')
         self.processing = False # set false to allow callback
@@ -270,7 +272,7 @@ class swarmdraw_ARserver:
             time.sleep(2)
         else:
             self.processing = True
-            self.trajectory_conversion(cf_id,128,self.allxy_datalocal)
+            self.trajectory_conversion(cf_id,256,self.allxy_datalocal)
             self.add_self(cf_id)
             self.publish_self()
             rospy.loginfo('launched topic')
@@ -279,6 +281,7 @@ class swarmdraw_ARserver:
         self.status = msg.data
         rospy.loginfo(f"reading HOLOLENS STATUS topic for command: {self.status}")
         self.data_path[self.status]
+        
         
 if __name__ == "__main__":
     print('launching ARdraw scripts ')
