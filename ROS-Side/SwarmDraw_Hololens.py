@@ -29,6 +29,9 @@ Class that handles the feedback from the hololens and converting drawn paths int
 
 class swarmdraw_ARserver:
     def __init__(self):
+        # if args == "headless":
+        #     rospy.loginfo("headless called, no crazyswarm only path creation")
+            
         self.cf_paths = {} # crazyflie string name and its associated path to execute 
         self.allxy_datalocal = [] # data for all the positions recorded from the hololens
         self.processing = True # status of the path processing, buffered to reduce number of times we callback
@@ -42,12 +45,15 @@ class swarmdraw_ARserver:
         self.swarm=None
         self.publishers =None
         self.data_path = { # hololens commands for the swarm, lambda: to prevent execution on setup
-            "emergency":self.emergency,
-            "exec":self.execute_all,
-            "end":self.end_all,
-            "call":self.publish_self,
-            "fetch":self.fetch_paths,
-            "DEMO":self.launch_demo,
+            "emergency":self.emergency(),
+            "exec":self.execute_all(),
+            "end":self.end_all(),
+            "call":self.publish_self(),
+            "fetch":self.fetch_paths(),
+            "demo":self.launch_demo(),
+            #" DEMO":self.launch_demo(),
+            #"DEMO ":self.launch_demo,
+
             "...":rospy.loginfo("fallback called, no update received other than (...), awaiting command")
         }
         rospy.loginfo("init complete")
@@ -133,17 +139,18 @@ class swarmdraw_ARserver:
         if self.processing:
             rospy.logwarn("Crazyswarm class obj was called while still processing ")
             return
-        try:
+        else:
+        # try:
             Z=1.05
             rospy.logerr("CrazySwarm HoloLens Demo initialized, await 24 seconds (launching and landing all crazyflies)")
-            self.all_cfs.takeoff(targetHeight=Z,duration=8.0,groupMask=0)
+            self.all_cfs.takeoff(targetHeight=Z,duration=24.0,groupMask=0)
             self.timeHelper.sleep(3) # sleep for 3 seconds          
             rospy.loginfo("crazyswarm is now landing!")
-            self.swarm.land(0.05, 8.0, groupMask=0)
-            self.swarm.stop(groupMask=0)
+            self.all_cfs.land(0.1, 12, groupMask=0)
+            self.all_cfs.stop(groupMask=0)
             rospy.logwarn("Finished executing demo program")
-        except AttributeError:
-            rospy.logerr("crazyswarm class not initialized yet or missing! ")
+        # except AttributeError:
+        #     rospy.logerr("crazyswarm class not initialized yet or missing! ")
 
 
     def emergency(self):
@@ -278,23 +285,47 @@ class swarmdraw_ARserver:
             rospy.loginfo('launched topic')
 
     def read_status(self,msg):
-        self.status = msg.data
+        self.status = msg.data.lower()
         rospy.loginfo(f"reading HOLOLENS STATUS topic for command: {self.status}")
         self.data_path[self.status]
+
+    # def status(self):
+    #     rospy.Subscriber('/swarm_status',String,sw.read_status)
+
+    
+    def go_nav(self,msg):
+        # message for nav positions must be the following string format:
+        #"XX,YY,ZZ,ID"
+        #ex: 0.1,0.2,1.2,1
+        message = msg.data.split(",")
+        if self.processing:
+            rospy.logwarn("already processing a script, avoiding go-to command")
+        else:
+            id = message[len(message)]
+            nav_goal = message[0:len(message)-1]
+            rospy.loginfo("nav goal was set to : {nav_goal} , for the cf: {id}")
+            #chosen_cf = msg.data[message[len(message)]]
+            #self.all_cfs[chosen_cf].cmdPosition(self.position,yaw=0)
         
-        
+import sys
 if __name__ == "__main__":
     print('launching ARdraw scripts ')
+    #args = str(sys.argv[1])
+    #print("args is",args)
     # rospy.init_node('HoloSwarm',anonymous=True)
     sw = swarmdraw_ARserver()
     sw.processing = False
     rate = rospy.Rate(10)
     # get the initial coords of each cf once/setup swarm
+
+
     sw.init_swarm()
+    sw.launch_demo() # launches, but there is an issue with the wy in which the dictionary calls it (doesnt launch in HL, & need to debug crazyswarm)
     # get the initial coords of each cf once,
     sw.fetch_paths()
-    rospy.Subscriber('/swarm_status',String,sw.read_status)
-
+    rospy.Subscriber("/swarm_status",String,sw.read_status)
+    # sw.read_status()
+    # sw.process_nav() #-> will add soon
     rate.sleep()
     # sw.publish_self()
 
