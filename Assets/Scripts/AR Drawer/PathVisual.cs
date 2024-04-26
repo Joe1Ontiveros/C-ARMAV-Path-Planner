@@ -49,13 +49,20 @@ public class PathVisual : MonoBehaviour
         // Interactable = Interactable.GetComponent<GameObject>();
         ros.RegisterPublisher<PathL>("/path_all");  
         // ros.RegisterPublisher<BoolStringPrimative>("pathgen_HL2");
+       // ros.Subscribe<PathL>("/cf_all_convert",DisplayViz);
     }
     // Update is called once per frame
+
+
     public void CallPath()
     {
         on = true;
         display_path();
     }
+    // public void PathALL_read(){
+    //     ros.Subscribe<PathL>("/path_all");
+    //     for(int i=0;i<)
+    // }
     void display_path(){
         // if(on == true){ // while the on status is set to true, run the display_path() [we want to prevent crashes/lagging from while loops, so use iterative if statemetns and updates  ]
         ros = ROSConnection.GetOrCreateInstance();
@@ -63,7 +70,7 @@ public class PathVisual : MonoBehaviour
         num_path = 1;
         Debug.Log("loading the path generated (processed by ros)");
         // ros.Subscribe<Str>("/cf_nums",/);
-        ros.Subscribe<PathL>("/cf_all_convert",DisplayViz);
+        //ros.Subscribe<PathL>("/cf_all_convert",DisplayViz);
         Debug.Log("Subscribed to inputted path, /Path_holo");
         on = false; // only update/run once, then end, re-run if button pressed x2
     }
@@ -81,9 +88,16 @@ public class PathVisual : MonoBehaviour
         return desampled_array;   
     }
     // the visualization for Paths matters alot more for perfomance, since there are hundreds of points made on screen, we desample to the lowest we can go while being accurate
+
+    void Delete_ROS_path(){
+        for(int i=0;i<objects_path.Count;i++){
+            GameObject.Destroy(objects_path[i]); // delete all generated path obj's 
+        }
+        Debug.Log("deleted all path's");
+    }
     void DisplayViz(PathL msg){ // only call when receiving the generated path from ROS, on ROS side, ensure we desample the path to be <64
         // PoseArray poses
-        if (msg.pathlist[0].poses.Length > 64){
+        if (msg.pathlist[0].poses.Length > 186){
             Debug.Log("Path message contains more than 64 poses, Visualization canceled [Performance Patch 1]");
             return;
         }
@@ -96,12 +110,12 @@ public class PathVisual : MonoBehaviour
                 array_poses.Add(pose);
                 GameObject pathobj = GameObject.CreatePrimitive(PrimitiveType.Cube);   
                 pathobj.transform.localScale -= new Vector3(0.99f, 0.99f, 0.99f); //
-                pathobj.transform.position = pose.pose.position.From<FLU>();
+                pathobj.transform.position = ConvertRightHandedToLeftHandedVector(pose.pose.position.From<FLU>());
                 // pathobj.transform.position = ConvertRightHandedToLeftHandedVector(pose.pose.position.From<FLU>());
                 Quaternion rosquart = pose.pose.orientation.From<FLU>();
                 pathobj.transform.rotation = rosquart;   
                 objects_path.Add(pathobj);
-                index_1 += 1;
+                index_1++;
                 // vector line handling:
                     // index += 1;, so index_2 should be +1;
                 var lr = pathobj.AddComponent<LineRenderer>();
@@ -111,6 +125,7 @@ public class PathVisual : MonoBehaviour
                 lr.SetPosition(0, objects_path[index_1-1].transform.position); // the first pos of line is made, with the previous pathobj as start 
                 lr.SetPosition(1, pathobj.transform.position); // the first pos of line is made, with pathobj as end 
             }
+            
         }
             Debug.Log("Displaying Path of swarm in Local Space");
             Debug.Log("Drawing Vector Lines of each");

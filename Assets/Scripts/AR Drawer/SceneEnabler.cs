@@ -16,43 +16,45 @@ public class SceneEnabler : MonoBehaviour
     public GameObject FPS;
     [SerializeField]
     public GameObject Guide;
+    public GameObject DebugCS;
     private List<GameObject> All_UI;
     private List<CanvasElementRoundedRect> UI_shadercomps; // list of UI components that can be edited in settings;
     private List<GameObject> All_UI_text;
     public void Start(){
         HideMenu2();
-        // fetch all UI elements pre-tagged with Interface in the Unity Scene
-        GameObject[] tagged_ui=GameObject.FindGameObjectsWithTag("interface");
-        foreach(GameObject ui in tagged_ui){
-            All_UI.Add(ui);
-            UI_shadercomps.Add(ui.GetComponent<CanvasElementRoundedRect>());
-        }
     }
     // Start is called before the first frame update
     public void ShowMenu2(){
         menu2.SetActive(true);
+        Guide.SetActive(false);
         Debug.Log("Showing Advanced Controls menu");
     }
     public void HideMenu2(){
         menu2.SetActive(false);
         Debug.Log("Hid Advanced Controls menu");
     }
-    void HideDebugFPS(){
-
+    public void HideDebugFPS(){
+        FPS.SetActive(false);
+        DebugCS.SetActive(false);
+        Debug.Log("hiding Diagnostic menu");
     }
-    void ShowDebugFPS(){
-
+    public void ShowDebugFPS(){
+        FPS.SetActive(true);
+        DebugCS.SetActive(true);
+        Debug.Log("showing Diagnostic menu");
     }
-    void ShowGuide(){
-
+    public void ShowGuide(){
+        Guide.SetActive(true);
+        Debug.Log("Showing Tutorial");
     }
-    void HideGuide(){
-
+    public void HideGuide(){
+        Guide.SetActive(false);
+        Debug.Log("Hid Tutorial");
     }
     void TextSize(){
 
     }
-    void ColorChange(Color UI_NewColor){
+    public void ColorChange(Color UI_NewColor){
         Debug.Log("Colr changed button was selected");
         // foreach(CanvasElementRoundedRect ui_c in UI_shadercomps){
         //     ui_c.Color(UI_NewColor);

@@ -79,26 +79,62 @@ public class CF_interactable : MonoBehaviour
     }
     public void DeletePath(){
         public_path=null;
-        for(int i=0;i<objects_path.Count;i++){
-            GameObject.Destroy(objects_path[i]);
-        }
         gameObject.transform.position = new Vector3(0f,0f,0f);
-        Debug.Log($"destroyed all objects associated with the path of {gameObject.name}");
-    }
-    IEnumerator IllustratePose() // becauuse of the courtine, we need to place this script elsewhere and have it called by the interaction object, to prevent the obj being un-interactable during execution
-    {
-        Debug.Log($"Interactable for {gameObject.name} was called");
+        TrailRenderer tr = gameObject.GetComponent<TrailRenderer>();
+        tr.Clear();
         if(objects_path != null){
             for(int j=0;j<objects_path.Count;j++){
                 GameObject.Destroy(objects_path[j]);
             }
         }
+        objects_path = null;
+        Debug.Log($"reset position and deleted the path of the following: {gameObject.name}");
+    }
+    
+    public Vector3 LeftToRightVect(Vector3 leftVect)
+        // original: Vector3(rightHandedVector.z*1,rightHandedVector.y*1,rightHandedVector.x*1); // conversion is done by swapping the z and y axis of the input
+        // the inputted ros vector3 was (X=ros_Y*-1,Y=ros_Z,Z=ros_X) 
+        {      // keep the z coordinate positive, since that is uniform, but convert the x and y accordingly & multiply by -1: 
+            //return new Vector3(leftVect.x,leftVect.y*-1,leftVect.z); // conversion is done by swapping the z and y axis of the input
+            return leftVect;
+    }
+
+
+    // public Vector3 LeftToRightVect(Vector3 vector3)
+    // {   // ros uses x y z so undo the above step
+    //     return new Vector3(vector3.x, -1*vector3.y, vector3.z);
+    // }
+    public Quaternion LeftToRightQuart(Quaternion leftQuart)
+    {   
+        return new Quaternion (1* leftQuart.x,
+                            1* leftQuart.y,
+                            1* leftQuart.z,
+                                leftQuart.w);
+    }
+    public Point Nav_goal_set(){ // return the point of the last position in the path created earlier (this is our nav goal)
+        Debug.Log($"a nav goal position is being set with the cf being {gameObject.name}");
+        Point pub_nav_goal = LeftToRightVect(objects_path[objects_path.Count].transform.position).To<FLU>(); // we convert back to the original optitrack coordinate frame then add
+       
+        return pub_nav_goal;
+    }
+    
+
+
+
+
+    IEnumerator IllustratePath() // becauuse of the courtine, we need to place this script elsewhere and have it called by the interaction object, to prevent the obj being un-interactable during execution
+    {
+        Debug.Log($"Interactable for {gameObject.name} was called");
+        // if(objects_path != null){
+        //     for(int j=0;j<objects_path.Count;j++){
+        //         GameObject.Destroy(objects_path[j]);
+        //     }
+        // }
         posemsgs = new List<Pose>();
         List<PoseStamped> posestamps = new List<PoseStamped>();
         objects_path = new List<GameObject>{};
         // List<GameObject> objects_path = new List<GameObject>{};
         int i = 0;
-        int index_1 = 0;
         timeout = 0;
         // create an empty object, this will house our truth path made by the user which can be turned on or off
         // GameObject .
@@ -106,9 +142,10 @@ public class CF_interactable : MonoBehaviour
         while(ActiveTrack==true && timeout<200){ 
             i += 1;
             Vector3 pos = Interactable.transform.position;
+            //if(Check_Pose(pos)==false){ // chekc if the pose is valid before entering  -> pushed to the ros side (less compute)
             Quaternion rotat = new Quaternion(Interactable.transform.localScale.x,Interactable.transform.localScale.y,Interactable.transform.localScale.z,1);
-            Point posr = pos.To<FLU>();
-            RosQuart rot = rotat.To<FLU>();
+            Point posr = LeftToRightVect(pos).To<FLU>(); // we convert back to the original optitrack coordinate frame then add
+            RosQuart rot = LeftToRightQuart(rotat).To<FLU>();
             newmsg = new Pose
             (
                 posr,
@@ -120,60 +157,41 @@ public class CF_interactable : MonoBehaviour
             postimed = new PoseStamped(header,newmsg);           
             posestamps.Add(postimed);
             timeout += 1;
-            index_1 += 1;
             Debug.Log("added new positional data to interacted object ROS Msg");
             yield return new WaitForSeconds(0.05f); 
             // creating vector-lines:
             GameObject pathobj = GameObject.CreatePrimitive(PrimitiveType.Capsule); 
             // pathobj.transform.SetParent(gameObject.transform.GetChild(0)); // make it child to CF_viz obj for ease of deletion and handling
             pathobj.transform.localScale -= new Vector3(0.99f, 0.99f, 0.99f); //
-            pathobj.transform.position = newmsg.position.From<FLU>();
+            pathobj.transform.position = pos;
             // Quaternion rosquart = newmsg.pose.orientation.From<FLU>();
             // pathobj.transform.rotation = rosquart;
             objects_path.Add(pathobj);
-            if(index_1>1){ // we create the line as the cf is being interacted with, so user can see it [broken]
-                 // index += 1;, so index_2 should be +1;
+            if(i>2){ // we create the line as the cf is being interacted with, so user can see it [broken]
+                // index += 1;, so index_2 should be +1;
                 pathobj.AddComponent<LineRenderer>();
                 LineRenderer lr = pathobj.GetComponent<LineRenderer>();
                 lr.material = new Material(Shader.Find("Sprites/Default"));
                 lr.SetColors(c1, c2); // white to [C2] , we will change C2 to aligh with each CF (different colors for each CF)
                 lr.SetWidth(.0009f,.0009f);
-                lr.SetPosition(0, objects_path[index_1-1].transform.position); // the first pos of line is made, with the previous pathobj as start 
+                lr.SetPosition(0, objects_path[i-1].transform.position); // the first pos of line is made, with the previous pathobj as start 
                 lr.SetPosition(1, pathobj.transform.position); // the first pos of line is made, with pathobj as end 
             }
-        }   
-        public_path = new Path(
-                    header,
-                    posestamps.ToArray()
-                );
-        // the path is assigned to the publicly accesible path object, we save it until its time to upload, then upload all the poses
-        // from each cf# object on the gamescene
+            } 
+            public_path = new Path(
+                header,
+                posestamps.ToArray()
+            );
+            // the path is assigned to  the publicly accesible path object, we save it until its time to upload, then upload all the poses
+            // from each cf# object on the gamescene
     }
     public void Init_CFtrack(){
         // initializes the drawing of the cf's position using VICON/CrazySwarm /pose/
         // this simply publishes a readable node on the linux side with different states, the drawing/recording is done on there
-        // if true permit the drawing of a path with the CF offline using only the VICON data
-        // CF_status();
-        // CF_status();
-        // timeStart = Time.deltaTime;
-        if(cf_offline == true){
-            // T - track objects/CF position, T - track objects/CF rotation F - Use native ROS position F - re-calculate path safety 
-            // StringParam = "TFF";
-            ActiveTrack = true;
-            // Debug.Log("publishing TTFF, pathgen_HL2 ");
-            // PublishCFtrackMsg();
-            StartCoroutine(IllustratePose());
-        }
-        else{
-            // T - track objects/CF position, T - track objects/CF rotation T - Use native ROS position F - re-calculate path safety 
-            // cf_offline == false;
-            ActiveTrack = true;
-            // Debug.Log("publishing TTTF, pathgen_HL2");
-            // PublishCFtrackMsg();
-            StartCoroutine(IllustratePose());
-        } 
-        // else subscriber to the cf's pose position and store 
-        // while the cf mesh is moved we want to continue to publish this message until it is let go    3
+        ActiveTrack = true;
+        // Debug.Log("publishing TTFF, pathgen_HL2 ");
+        // PublishCFtrackMsg();
+        StartCoroutine(IllustratePath());
     }
     public void EndTrackingCf(){
         ActiveTrack = false;

@@ -2,6 +2,10 @@ using UnityEngine;
 
 using System.Linq;
 
+// this is the fetch for the HoloLens global position/origin 
+
+
+
 
 // ROS # & ROS TCP Unity API:
 using Unity.Robotics.ROSTCPConnector.ROSGeometry;
@@ -35,6 +39,7 @@ public class ARDmapper : MonoBehaviour
     [SerializeField] 
     public GameObject HL2; // input camera scene object to avoid searching for it
     protected ROSConnection ros;
+    private Vector3 Optitrack_Origin;
     protected Vector3 LocalizedHS2_point;
     protected Quaternion HS2_dir;
     public GameObject FenceObj;
@@ -44,9 +49,7 @@ public class ARDmapper : MonoBehaviour
     private TimeR timeros; 
     protected Pose posr;
     protected Marker mark = new Marker();
-    void Start()
-
-    {    
+    void Start(){    
         ros = ROSConnection.GetOrCreateInstance();
         ros.RegisterPublisher<Marker>("/HL_Position"); // use pose since marker results in buffer errors 
         timeros = new TimeR((uint)(1+1),(uint)1);
@@ -73,6 +76,7 @@ public class ARDmapper : MonoBehaviour
             Debug.Log("Enabled boolean was checked as being falsed, Geomarker was not called");
         }   // cTODO: create a namespace package for all of the cf scripts, and a master script for the button functions, too many if's!
     }
+    
     void GeoFence(Marker Msg)
     {
         /// geometry_msgs/Pose pose                 # Pose of the object
@@ -95,7 +99,22 @@ public class ARDmapper : MonoBehaviour
         Debug.Log("Published HL2 position as /HL_position");
         ros.Publish("/HL_Position",mark);
     }
+    public void Init_Opti_Origin(){
+        // using the optitrack plugin 
+        // Optitrack_Origin = ();
+    }
+    // matrix transform: 192.168.0.244
+    //
+    //
+    // 
+    // using the fetched origin/position of the HoloLens at the start, set the 
+    // XRorigin position and orietation to that of the user at the start 
 
+    // XR origin/conflict errors, transfer to MKTR2 may be needed
+    
+    void TransformOrigin(Vector3 Origin){ // called upon each refresh button, alligns the local hololens origin back to the Optitrack one for tracking ;
+        
+    }
     // public void 
 }
 
