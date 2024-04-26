@@ -32,30 +32,33 @@ class swarmdraw_ARserver:
         # if args == "headless":
         #     rospy.loginfo("headless called, no crazyswarm only path creation")
             
-        self.cf_paths = {} # crazyflie string name and its associated path to execute 
+        self.cf_paths = {"cf1":Path()} # crazyflie string name and its associated path to execute 
         self.allxy_datalocal = [] # data for all the positions recorded from the hololens
         self.processing = True # status of the path processing, buffered to reduce number of times we callback
-        self.cf_exec = {} # crazyflies string name and its associated Crazyflie class
-        self.init_swarm()
-
+        self.cf_exec = {"cf1":None} # crazyflies string name and its associated Crazyflie class
         self.path_pub = PathList()
         self.publisher = rospy.Publisher('/cf_all_convert',PathList,queue_size=10)
         self.gen_traj_path = '/home/arise-lab/uav_trajectories/build/genTrajectory' # define the namespace for genTrajectory
         self.status = "null"
         self.swarm=None
         self.publishers =None
-        self.data_path = { # hololens commands for the swarm, lambda: to prevent execution on setup
-            "emergency":self.emergency(),
-            "exec":self.execute_all(),
-            "end":self.end_all(),
-            "call":self.publish_self(),
-            "fetch":self.fetch_paths(),
-            "demo":self.launch_demo(),
-            #" DEMO":self.launch_demo(),
-            #"DEMO ":self.launch_demo,
+        # self.data_path = { # hololens commands for the swarm, lambda: to prevent execution on setup
+        #     #"emergency":self.emergency(),
+        #     #"exec":self.execute_all(),
+        #     #"end":self.end_all(),
+        #     "call":self.publish_self(),
+        #     "fetch":self.fetch_paths(),
+        #     #"demo":self.launch_demo(),
+        #     #" DEMO":self.launch_demo(),
+        #     #"DEMO ":self.launch_demo,
 
-            "...":rospy.loginfo("fallback called, no update received other than (...), awaiting command")
-        }
+        #     "...":rospy.loginfo("fallback called, no update received other than (...), awaiting command")
+        # }
+        
+        # helper globals for path
+        self.initial_position = []
+        self.final_position = []
+
         rospy.loginfo("init complete")
     '''
     '''
@@ -71,7 +74,7 @@ class swarmdraw_ARserver:
             rospy.loginfo("no publishers for cfs detected, creating ")
             for key in ids: # publish individual paths for Rviz visualization
               rospy.loginfo(f"publishing path: /{key}_path ")
-              publ = rospy.Publisher(f"/{key}_path",Path,queue_size=1)
+              publ = rospy.Publisher(f"/{key}_path",Path,queue_size=10)
               self.publishers[key]=publ
               rospy.loginfo(f"created publisher and published path of {key}")
               publ.publish(self.cf_paths[key])
@@ -86,43 +89,43 @@ class swarmdraw_ARserver:
     def fetch_paths(self): # read the topic and update path's
         # self.processing = True
         rospy.loginfo("fetch paths was called from hololens, retrieving generated path's from /path_all")
-        rospy.Subscriber('/path_all',PathList,self.swarm_listen)
 
         time.sleep(2)
    
     def parsed(self,id_string):
         # given a cf{num} id, return the number
         return id_string[:len(id_string)-1]
-    def execute_individual(self,id):
-        if self.processing:
-            rospy.logwarn("Crazyswarm class obj was called while still processing ")
-            return
-        try:
-        # enable collision avoidance to ensure, assign to a mask group, log/warn, add flag for global track, time await 2 seconds, launch. 
-            rospy.logwarn(f"Trajectory for {id} is being executed, singular cf execution was called!")
-            duration = 24 # 24 second trajectory timeset, allow the cf to fully traverse in a slow/effective manner 
-            self.cf_exec[id].startTrajectory(self.parsed(id)) # set to relative such that the path is starting from the crazyflie's position currently
-            self.timeHelper.sleep(duration + 4) # add some time 
-            # after execution, land where trajectory ended if flag true, else re-direct to a safe space in occupant grid
-            rospy.logwarn("path finished execution, landing all crazyflies")
-            self.end_all()
-        except AttributeError: 
-            rospy.logerr("crazyswarm class not initialized yet or missing! ")
+    
+    # def execute_individual(self,id):
+    #     if self.processing:
+    #         rospy.logwarn("Crazyswarm class obj was called while still processing ")
+    #         return
+    #     try:
+    #     # enable collision avoidance to ensure, assign to a mask group, log/warn, add flag for global track, time await 2 seconds, launch. 
+    #         rospy.logwarn(f"Trajectory for {id} is being executed, singular cf execution was called!")
+    #         duration = 24 # 24 second trajectory timeset, allow the cf to fully traverse in a slow/effective manner 
+    #         self.cf_exec[id].startTrajectory(0) # set to relative such that the path is starting from the crazyflie's position currently
+    #         self.timeHelper.sleep(duration + 4) # add some time 
+    #         # after execution, land where trajectory ended if flag true, else re-direct to a safe space in occupant grid
+    #         rospy.logwarn("path finished execution, landing all crazyflies")
+    #         self.end_all()
+    #     except AttributeError: 
+    #         rospy.logerr("crazyswarm class not initialized yet or missing! ")
 
-    def execute_all(self):
-        if self.processing:
-            rospy.logwarn("Crazyswarm class obj was called while still processing ")
-            return
-        try:
-            print('execute all func called')
-            self.swarm.enableCollisionAvoidance()
-            self.swarm.takeoff()
-            rospy.logwarn(f"Trajectory for ALL CF's is being executed, swarm execution was called! it is being executed in iterative formation")
-            for cf in self.cf_exec.keys():
-                self.execute_individual(cf)
-                rospy.loginfo(f"executing {cf}")
-        except AttributeError:
-            rospy.logerr("crazyswarm class not initialized yet or missing! ")
+    # def execute_all(self):
+    #     if self.processing:
+    #         rospy.logwarn("Crazyswarm class obj was called while still processing ")
+    #         return
+    #     try:
+    #         print('execute all func called')
+    #         self.swarm.enableCollisionAvoidance()
+    #         self.swarm.takeoff()
+    #         rospy.logwarn(f"Trajectory for ALL CF's is being executed, swarm execution was called! it is being executed in iterative formation")
+    #         for cf in self.cf_exec.keys():
+    #             self.execute_individual(cf)
+    #             rospy.loginfo(f"executing {cf}")
+    #     except AttributeError:
+    #         rospy.logerr("crazyswarm class not initialized yet or missing! ")
 
     def end_all(self):
         if self.processing:
@@ -135,33 +138,59 @@ class swarmdraw_ARserver:
         except AttributeError:
             rospy.logerr("crazyswarm class not initialized yet or missing! ")
 
-    def launch_demo(self):
+    def launch(self,msg):
         if self.processing:
             rospy.logwarn("Crazyswarm class obj was called while still processing ")
             return
-        else:
-        # try:
-            Z=1.05
-            rospy.logerr("CrazySwarm HoloLens Demo initialized, await 24 seconds (launching and landing all crazyflies)")
-            self.all_cfs.takeoff(targetHeight=Z,duration=24.0,groupMask=0)
-            self.timeHelper.sleep(3) # sleep for 3 seconds          
-            rospy.loginfo("crazyswarm is now landing!")
-            self.all_cfs.land(0.1, 12, groupMask=0)
-            self.all_cfs.stop(groupMask=0)
-            rospy.logwarn("Finished executing demo program")
-        # except AttributeError:
-        #     rospy.logerr("crazyswarm class not initialized yet or missing! ")
+        try:
+            if msg.data == "DEMO" and self.processing == False:
+                Z=0.21
+
+                rospy.logerr("CrazySwarm HoloLens Demo initialized, await 12 seconds (launching and landing all crazyflies)")
+                self.all_cfs.takeoff(targetHeight=Z,duration=4.0,groupMask=0)
+                #self.all_cfs.
+                self.timeHelper.sleep(4) # sleep for 3 seconds          
+                rospy.loginfo("crazyswarm is now landing!")
+                self.all_cfs.land(0.1, 6, groupMask=0)
+                self.timeHelper.sleep(6)
+                self.all_cfs.stop(groupMask=0)
+                rospy.logwarn("Finished executing demo program")
+            elif msg.data == "all" and self.processing == False:
+
+                rospy.logwarn("all crazyflie's are being launched")
+                self.all_cfs.takeoff(0.20,4,0)
+                self.timeHelper.sleep(4.50)
+                for cf in self.all_cfs.crazyflies:
+                    pos = np.array(cf.initialPosition) + np.array([0, 0, 0.2])
+                    cf.goTo(pos, 0, 2.0)
+                self.timeHelper.sleep(2.5)
+
+                rospy.loginfo("take-off success, launching the trajectory")
+                self.all_cfs.startTrajectory(0,24.0,False,False,0)
+                self.timeHelper.sleep(25.0)
+                self.all_cfs.land(0.05,4,0)
+                self.timeHelper.sleep(4.5)
+                self.all_cfs.stop(0)
+                rospy.loginfo("finished execution of the trajectories [Crazyswarm]")
+            else:
+                rospy.logwarn("no readable-type was received from /launch !")
+        except AttributeError:
+            rospy.logerr("crazyswarm class not initialized yet or missing! ")
 
 
-    def emergency(self):
+    def emergency(self,msg):
+        if msg.data != "EM":
+            rospy.logerr("invalid emergency message receive, quit program")
+            return
+        rospy.logwarn("emergency message received %s",msg.data)
         if self.processing:
             rospy.logwarn("Crazyswarm class obj was called while still processing ")
             return
-        print('emergency func called')
+        rospy.logerr('emergency func called')
         try:
             self.processing = True
             rospy.logerr("emergency step was called, ending flight & program, reboot crazyflie's and re-run when safe")
-            self.swarm.emergency()
+            self.all_cfs.emergency()
         except AttributeError:
             rospy.logerr("crazyswarm class not initializ ed yet or missing! ")
         # pubem = rospy.Publis/her('status',String)
@@ -193,29 +222,54 @@ class swarmdraw_ARserver:
         # time.sleep(2)
         self.processing=False
 
+    def cull_points(self,allxy,samplecount):
+        # we get rid of points with a z-axis less than (0.2 meters) since the cf upon launch will fly to 0.2 meters prior to executing trajectory, and it will land upon reaching 0.2 meters of height 
+        sum_far = 0
+        data_final = []
+        self.final_position = allxy[len(allxy)-1]
+        self.initial_position = allxy[0] # the cf initial position will be the start of the interactable 
+        rospy.loginfo(f"length of points before edit {len(allxy)}")
+        for i in range(len(allxy)):
+            x,y,z = allxy[i]
+            if z < 0.11: # 6 meter roof limit as well 
+                rospy.loginfo(f"invalid Z-point in HL2 trajectory less than 0.2 meters or greater than 4 meters ({z}) removed from path index ---> {i}")
+            else:
+                data_final.append((x,y,z))
+            #euc_avg = sum_far/i
+            # more can be done here to make the trajectory safer (compare distances for jittering/long distances or reduce points to a desample value if chosen)
+        rospy.loginfo(f"new length of edited points is {len(data_final)} ")
+        try:
+
+            self.final_position = data_final[len(data_final)-1]
+        except IndexError:
+            rospy.logerr("too many pointers were under the z-limit, re-draw path!")
+
+        return data_final
+    
     def trajectory_conversion(self,cf_id,samplecount=64,allxy=None): # for 3d space, hololens 2 ARD edit
         # edit to allow data input from other sources
         self.processing = True
         T = samplecount # number of samples/steps/waypoints
-        desampled_data = allxy
+
+        all_xy = self.cull_points(allxy,samplecount)
         with open(f"timed_waypoints_shaped_{cf_id}.csv", "a",newline='') as f:
             f.seek(0,0)
             f.truncate()
             # f.write("t,x,y,z,yaw\n") only for tests
             fwriter = csv.writer(f)
             # for t in np.linspace(1, T, samplecount):
-            for i in range(len(desampled_data)):
-                # print(desampled_data[int(t)])
-                x, y, z = desampled_data[int(i)]
-                tupled = (x,y,z)
+            for i in range(len(all_xy)):
+                # x, y, z = allxy[i]
+                # tupled = (x,y,z)
                 # zsum += tupled[2] # sum of z values tracked for end-trajectory path
-                fwriter.writerow(tupled)
+                fwriter.writerow(all_xy[i])
         rospy.loginfo(f'saved raw points to timed_waypoints_shaped_{cf_id}.csv')        
         rospy.loginfo(f'inputting into {self.gen_traj_path}')
-        subprocess.run([f'{self.gen_traj_path}','-i',f'timed_waypoints_shaped_{cf_id}.csv','--v_max','1.0','--a_max','1.0','-o',f'trajectory_final_{cf_id}.csv'],capture_output=True)
+        subprocess.run([f'{self.gen_traj_path}','-i',f'timed_waypoints_shaped_{cf_id}.csv','--v_max','1.0','--a_max','1.0','-o',f'trajectory_final_{cf_id}.csv'],capture_output=True) # convert to a 7th-polynomial trajectory using the Uav_trajectory file 
         rospy.loginfo(f'output saved as trajectory_final_{cf_id}.csv')
     
-    
+    #def add_default(self,cf_id):
+
     def add_self(self,cf_id):
         trajectory_= uav_trajectory.Trajectory()
         trajectory_.loadcsv(f'trajectory_final_{cf_id}.csv')
@@ -245,26 +299,51 @@ class swarmdraw_ARserver:
         TrajectoryF.header.frame_id = "/world"
         TrajectoryF.header.stamp = rospy.Time.now()
         print(f'the length of the path poses is: {len(position3dx)}')
-        for i in range(0,len(position3dx)):
+
+        # header path (init_local to the 0.2 meter takeoff point are visualized)
+        PoseInit = PoseStamped()
+        PoseInit.pose.position.x = self.initial_position[0]
+        PoseInit.pose.position.y = self.initial_position[1]
+        PoseInit.pose.position.z = self.initial_position[2]        
+        TrajectoryF.poses.append(PoseInit)
+        PoseInit = PoseStamped()
+
+        PoseInit.pose.position.x = self.initial_position[0]
+        PoseInit.pose.position.y = self.initial_position[1]
+        PoseInit.pose.position.z = 0.20 # the take off position  
+        TrajectoryF.poses.append(PoseInit)
+        for i in range(2,len(position3dx)-1):
             # if(i%128 == 0): # desample to 32 poses for visualization performance on the hololens side <-- only use if performance is an issue, displays off-set/simplified non-truth path
             pose = PoseStamped()
             pose.pose.position.x = position3dx[i]
             pose.pose.position.y = position3dy[i]
             pose.pose.position.z = position3dz[i]
             TrajectoryF.poses.append(pose)
+        PoseInit = PoseStamped()
+
+        PoseInit.pose.position.x = self.final_position[0]
+        PoseInit.pose.position.y = self.final_position[1]
+        PoseInit.pose.position.z = 0.05 # the end landing position  
+        TrajectoryF.poses.append(PoseInit)
+
         rospy.loginfo(f'adding a new trajectory... /{cf_id}_path')
         self.path_pub.pathlist.append(TrajectoryF)
         self.path_pub.names.append(cf_id)
         self.path_pub.length += 1
         print(f'cf keys active are {self.cf_paths.keys()} and {self.cf_exec.keys()}')
-
         self.cf_paths[cf_id] = TrajectoryF # save the trajectory into hash for reference in execution
-        self.cf_exec[cf_id].uploadTrajectory(trajectoryId=0,pieceOffset=0,trajectory=trajectory_) # load trajectory into the cf's class for execution
-        time.sleep(2)
+
+        try:
+            self.cf_exec[cf_id].uploadTrajectory(trajectoryId=0,pieceOffset=0,trajectory=trajectory_) # load trajectory into the cf's class for execution
+        except AttributeError:
+            rospy.loginfo("no cf was detected, or debug is active")
+        #time.sleep(2)
         rospy.logwarn(f'callback re-enabled since execution finished fully, path was saved for {cf_id}')
         self.processing = False # set false to allow callback
  
     def swarm_listen(self,MSG):
+        self.path_pub = PathList()
+
         for i in range(MSG.length): 
             self.tcp_listen_path(MSG.pathlist[i],MSG.names[i])
 
@@ -276,7 +355,7 @@ class swarmdraw_ARserver:
             self.allxy_datalocal.append((poser.pose.position.x,poser.pose.position.y,poser.pose.position.z)) # convert data from pose into tuple list for processing
         if self.processing == True:
             rospy.logwarn('already executing generation of paths, ignoring request')
-            time.sleep(2)
+            time.sleep(1)
         else:
             self.processing = True
             self.trajectory_conversion(cf_id,256,self.allxy_datalocal)
@@ -310,20 +389,32 @@ class swarmdraw_ARserver:
 import sys
 if __name__ == "__main__":
     print('launching ARdraw scripts ')
-    #args = str(sys.argv[1])
-    #print("args is",args)
-    # rospy.init_node('HoloSwarm',anonymous=True)
-    sw = swarmdraw_ARserver()
-    sw.processing = False
+    try:
+        args = str(sys.argv[1])
+        print("args is",args)
+        if(args == "no_cf"):
+            rospy.init_node('HoloSwarmNS',anonymous=True)
+            sw = swarmdraw_ARserver()
+        else:
+            sw = swarmdraw_ARserver()
+            sw.init_swarm()
+        sw.processing = False
+    except IndexError:
+        print("arguments were not passed or incorrect args: no_cf")
+        sw = swarmdraw_ARserver()
+        sw.init_swarm()
     rate = rospy.Rate(10)
     # get the initial coords of each cf once/setup swarm
 
 
-    sw.init_swarm()
-    sw.launch_demo() # launches, but there is an issue with the wy in which the dictionary calls it (doesnt launch in HL, & need to debug crazyswarm)
+    # sw.init_swarm()
+    # sw.launch_demo() # launches, but there is an issue with the wy in which the dictionary calls it (doesnt launch in HL, & need to debug crazyswarm)
     # get the initial coords of each cf once,
-    sw.fetch_paths()
-    rospy.Subscriber("/swarm_status",String,sw.read_status)
+    #sw.fetch_paths()
+    #rospy.Subscriber("/swarm_status",String,sw.read_status) -> removing in favor of just ros subscribers
+    rospy.Subscriber('/path_all',PathList,sw.swarm_listen)
+    rospy.Subscriber("/launch",String,sw.launch)
+    rospy.Subscriber("/emergency",String,sw.emergency)
     # sw.read_status()
     # sw.process_nav() #-> will add soon
     rate.sleep()
