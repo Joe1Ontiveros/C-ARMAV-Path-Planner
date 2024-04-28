@@ -139,8 +139,9 @@ class swarmdraw_ARserver:
             rospy.logerr("crazyswarm class not initialized yet or missing! ")
 
     def launch(self,msg):
+        rospy.loginfo("launch was called from hololens! running now \n")
         if self.processing:
-            rospy.logwarn("Crazyswarm class obj was called while still processing ")
+            rospy.logerr("Crazyswarm class obj was called while still processing ")
             return
         try:
             if msg.data == "DEMO" and self.processing == False:
@@ -158,12 +159,12 @@ class swarmdraw_ARserver:
             elif msg.data == "all" and self.processing == False:
 
                 rospy.logwarn("all crazyflie's are being launched")
-                self.all_cfs.takeoff(0.20,4,0)
-                self.timeHelper.sleep(4.50)
-                for cf in self.all_cfs.crazyflies:
-                    pos = np.array(cf.initialPosition) + np.array([0, 0, 0.2])
-                    cf.goTo(pos, 0, 2.0)
-                self.timeHelper.sleep(2.5)
+                self.all_cfs.takeoff(0.3,6,0)
+                self.timeHelper.sleep(6)
+                # for cf in self.all_cfs.crazyflies:
+                #     pos = np.array(cf.initialPosition) + np.array([0, 0, 0.2])
+                #     cf.goTo(pos, 0, 2.0)
+                # self.timeHelper.sleep(2.5)
 
                 rospy.loginfo("take-off success, launching the trajectory")
                 self.all_cfs.startTrajectory(0,24.0,False,False,0)
