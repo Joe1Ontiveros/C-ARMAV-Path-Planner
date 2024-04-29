@@ -9,6 +9,7 @@ EditorBuildSettings:
     path: Assets/ROS_SwarmARD_1.unity
     guid: b4bc968238fb2294c95bfae6ad1923e6
   m_configObjects:
+    UnityEditor.XR.ARKit.ARKitSettings: {fileID: 11400000, guid: 89eeb540f7557fd4fad18c4acba0c8cb, type: 2}
     com.unity.input.settings: {fileID: 11400000, guid: e61946fb8f8ff5e418d6ebb56cca2034, type: 2}
     com.unity.xr.arfoundation.simulation_settings: {fileID: 11400000, guid: 619df1e65b6654d42a22c4708113d70b, type: 2}
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 8530e3d921be4564896aede5388a11d0, type: 2}
