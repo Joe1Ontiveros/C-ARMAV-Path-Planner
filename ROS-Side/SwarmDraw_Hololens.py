@@ -19,6 +19,8 @@ from Swarm_msgs.msg import PathList # source unitytcp_ws/devel/setup.sh
 Class that handles the feedback from the hololens and converting drawn paths into exectuable trajectories
 
 '''
+
+
 # rewrite such that on start, fetch the crazyflies from .yaml into a dictionary with the "cf{id}" as its key
 # then, on path call, the value of "cf{id}" is the associated path 
 # to keep track, either abstraction is needed such that on each call, we know what cf's are going first based on the order of the .yaml 
@@ -36,6 +38,7 @@ class swarmdraw_ARserver:
         self.allxy_datalocal = [] # data for all the positions recorded from the hololens
         self.processing = True # status of the path processing, buffered to reduce number of times we callback
         self.cf_exec = {"cf1":None} # crazyflies string name and its associated Crazyflie class
+        self.cf_time = [] # array of the durations, called in order of cf_exec.keys() array
         self.path_pub = PathList()
         self.publisher = rospy.Publisher('/cf_all_convert',PathList,queue_size=10)
         self.gen_traj_path = '/home/arise-lab/uav_trajectories/build/genTrajectory' # define the namespace for genTrajectory
@@ -139,39 +142,44 @@ class swarmdraw_ARserver:
             rospy.logerr("crazyswarm class not initialized yet or missing! ")
 
     def launch(self,msg):
+        index = 0
         rospy.loginfo("launch was called from hololens! running now \n")
         if self.processing:
             rospy.logerr("Crazyswarm class obj was called while still processing ")
             return
         try:
             if msg.data == "DEMO" and self.processing == False:
+                2
                 Z=0.21
-
                 rospy.logerr("CrazySwarm HoloLens Demo initialized, await 12 seconds (launching and landing all crazyflies)")
-                self.all_cfs.takeoff(targetHeight=Z,duration=4.0,groupMask=0)
+                self.all_cfs.takeoff(targetHeight=Z,duration=2.0,groupMask=0)
                 #self.all_cfs.
-                self.timeHelper.sleep(4) # sleep for 3 seconds          
+                self.timeHelper.sleep(2.5) # sleep for 3 seconds          
                 rospy.loginfo("crazyswarm is now landing!")
-                self.all_cfs.land(0.1, 6, groupMask=0)
-                self.timeHelper.sleep(6)
+                self.all_cfs.land(0.15, 3, groupMask=0)
+                self.timeHelper.sleep(3.5)
                 self.all_cfs.stop(groupMask=0)
                 rospy.logwarn("Finished executing demo program")
+
             elif msg.data == "all" and self.processing == False:
 
                 rospy.logwarn("all crazyflie's are being launched")
-                self.all_cfs.takeoff(0.3,6,0)
-                self.timeHelper.sleep(6)
+                self.all_cfs.takeoff(targetHeight=0.5,duration=3.0)
+                self.timeHelper.sleep(3.4)
                 # for cf in self.all_cfs.crazyflies:
                 #     pos = np.array(cf.initialPosition) + np.array([0, 0, 0.2])
                 #     cf.goTo(pos, 0, 2.0)
                 # self.timeHelper.sleep(2.5)
-
                 rospy.loginfo("take-off success, launching the trajectory")
-                self.all_cfs.startTrajectory(0,24.0,False,False,0)
-                self.timeHelper.sleep(25.0)
-                self.all_cfs.land(0.05,4,0)
-                self.timeHelper.sleep(4.5)
+                traj_duration = self.cf_time[index]
+                rospy.logwarn(f"the duration of current traj is {traj_duration} at index {index}")
+
+                self.all_cfs.startTrajectory(0,traj_duration+2.0,False,False,0)
+                self.timeHelper.sleep(traj_duration+2.5)
+                self.all_cfs.land(0.02,3,0)
+                self.timeHelper.sleep(3.5)
                 self.all_cfs.stop(0)
+                index += 1
                 rospy.loginfo("finished execution of the trajectories [Crazyswarm]")
             else:
                 rospy.logwarn("no readable-type was received from /launch !")
@@ -223,6 +231,20 @@ class swarmdraw_ARserver:
         # time.sleep(2)
         self.processing=False
 
+    def nav_goalcontrol(self,data):
+        index = 0
+        for cf in self.all_cfs.crazyflies:
+            init_pos = np.array(cf.initialPosition) + np.array([0, 0, 0.2])
+            rospy.logwarn("all crazyflie's are being launched")
+            self.all_cfs.takeoff(targetHeight=0.5,duration=2.0)
+            self.timeHelper.sleep(2.4)            
+            rospy.logwarn(f"Executing Navgoal from hololens for {cf}")
+            # if data.poses[index].posi # todo: add cehck for pose safe dist. 
+            cf.cmdPosition(data.poses[index].position)
+            self.timeHelper.sleep(5.5)
+            index+=1
+        rospy.loginfo("finished execution of swarm nav goal")
+
     def cull_points(self,allxy,samplecount):
         # we get rid of points with a z-axis less than (0.2 meters) since the cf upon launch will fly to 0.2 meters prior to executing trajectory, and it will land upon reaching 0.2 meters of height 
         sum_far = 0
@@ -240,7 +262,7 @@ class swarmdraw_ARserver:
             # more can be done here to make the trajectory safer (compare distances for jittering/long distances or reduce points to a desample value if chosen)
         rospy.loginfo(f"new length of edited points is {len(data_final)} ")
         try:
-
+        
             self.final_position = data_final[len(data_final)-1]
         except IndexError:
             rospy.logerr("too many pointers were under the z-limit, re-draw path!")
@@ -336,6 +358,7 @@ class swarmdraw_ARserver:
 
         try:
             self.cf_exec[cf_id].uploadTrajectory(trajectoryId=0,pieceOffset=0,trajectory=trajectory_) # load trajectory into the cf's class for execution
+            self.cf_time.append(trajectory_.duration)
         except AttributeError:
             rospy.loginfo("no cf was detected, or debug is active")
         #time.sleep(2)
@@ -415,7 +438,9 @@ if __name__ == "__main__":
     #rospy.Subscriber("/swarm_status",String,sw.read_status) -> removing in favor of just ros subscribers
     rospy.Subscriber('/path_all',PathList,sw.swarm_listen)
     rospy.Subscriber("/launch",String,sw.launch)
+
     rospy.Subscriber("/emergency",String,sw.emergency)
+    rospy.Subscriber("/navgoal",PoseArray,sw.nav_goalcontrol)
     # sw.read_status()
     # sw.process_nav() #-> will add soon
     rate.sleep()
