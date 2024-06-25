@@ -51,9 +51,11 @@ public class SceneEnabler : MonoBehaviour
         Guide.SetActive(false);
         Debug.Log("Hid Tutorial");
     }
+    
     void TextSize(){
 
     }
+
     public void ColorChange(Color UI_NewColor){
         Debug.Log("Colr changed button was selected");
         // foreach(CanvasElementRoundedRect ui_c in UI_shadercomps){

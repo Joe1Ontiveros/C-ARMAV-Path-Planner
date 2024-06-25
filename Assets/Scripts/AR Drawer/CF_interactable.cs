@@ -15,8 +15,6 @@ using RosQuart = RosMessageTypes.Geometry.QuaternionMsg;
 using Header = RosMessageTypes.Std.HeaderMsg;
 using TimeR = RosMessageTypes.BuiltinInterfaces.TimeMsg;
 
-
-
 // we use this script to handle path creation as the user picks up a an object, attached to each CF representative object
 public class CF_interactable : MonoBehaviour
 {
@@ -66,13 +64,10 @@ public class CF_interactable : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        // topicname = $"{gameObject.name}_path";
         if (meshRenderer == null)
         {
             meshRenderer = GetComponent<MeshRenderer>();
         }
-        
-        // Interactable = Interactable.GetComponent<GameObject>();
         ros = ROSConnection.GetOrCreateInstance();
         timeros = new TimeR(0,0);
         header = new Header(2,timeros,"world");
@@ -90,46 +85,10 @@ public class CF_interactable : MonoBehaviour
         objects_path = null;
         Debug.Log($"reset position and deleted the path of the following: {gameObject.name}");
     }
-    
-    public Vector3 LeftToRightVect(Vector3 leftVect)
-        // original: Vector3(rightHandedVector.z*1,rightHandedVector.y*1,rightHandedVector.x*1); // conversion is done by swapping the z and y axis of the input
-        // the inputted ros vector3 was (X=ros_Y*-1,Y=ros_Z,Z=ros_X) 
-        {      // keep the z coordinate positive, since that is uniform, but convert the x and y accordingly & multiply by -1: 
-            //return new Vector3(leftVect.x,leftVect.y*-1,leftVect.z); // conversion is done by swapping the z and y axis of the input
-            return leftVect;
-    }
-
-
-    // public Vector3 LeftToRightVect(Vector3 vector3)
-    // {   // ros uses x y z so undo the above step
-    //     return new Vector3(vector3.x, -1*vector3.y, vector3.z);
-    // }
-    public Quaternion LeftToRightQuart(Quaternion leftQuart)
-    {   
-        return new Quaternion (1* leftQuart.x,
-                            1* leftQuart.y,
-                            1* leftQuart.z,
-                                leftQuart.w);
-    }
-    public Point Nav_goal_set(){ // return the point of the last position in the path created earlier (this is our nav goal)
-        Debug.Log($"a nav goal position is being set with the cf being {gameObject.name}");
-        Point pub_nav_goal = LeftToRightVect(objects_path[objects_path.Count].transform.position).To<FLU>(); // we convert back to the original optitrack coordinate frame then add
-       
-        return pub_nav_goal;
-    }
-    
-
-
-
 
     IEnumerator IllustratePath() // becauuse of the courtine, we need to place this script elsewhere and have it called by the interaction object, to prevent the obj being un-interactable during execution
     {
         Debug.Log($"Interactable for {gameObject.name} was called");
-        // if(objects_path != null){
-        //     for(int j=0;j<objects_path.Count;j++){
-        //         GameObject.Destroy(objects_path[j]);
-        //     }
-        // }
         posemsgs = new List<Pose>();
         List<PoseStamped> posestamps = new List<PoseStamped>();
         objects_path = new List<GameObject>{};
@@ -138,14 +97,14 @@ public class CF_interactable : MonoBehaviour
         timeout = 0;
         // create an empty object, this will house our truth path made by the user which can be turned on or off
         // GameObject .
-        // 4-step check/add for positions, until timeout reached or button end-press
+        // 2-step check/add for positions, until timeout reached or button end-press
         while(ActiveTrack==true && timeout<200){ 
             i += 1;
             Vector3 pos = Interactable.transform.position;
             //if(Check_Pose(pos)==false){ // chekc if the pose is valid before entering  -> pushed to the ros side (less compute)
             Quaternion rotat = new Quaternion(Interactable.transform.localScale.x,Interactable.transform.localScale.y,Interactable.transform.localScale.z,1);
-            Point posr = LeftToRightVect(pos).To<FLU>(); // we convert back to the original optitrack coordinate frame then add
-            RosQuart rot = LeftToRightQuart(rotat).To<FLU>();
+            Point posr = pos.To<FLU>(); // we convert back to the original optitrack coordinate frame then add
+            RosQuart rot = rotat.To<FLU>();
             newmsg = new Pose
             (
                 posr,
@@ -158,7 +117,7 @@ public class CF_interactable : MonoBehaviour
             posestamps.Add(postimed);
             timeout += 1;
             Debug.Log("added new positional data to interacted object ROS Msg");
-            yield return new WaitForSeconds(0.05f); 
+            yield return new WaitForSeconds(0.5f); 
             // creating vector-lines:
             GameObject pathobj = GameObject.CreatePrimitive(PrimitiveType.Capsule); 
             // pathobj.transform.SetParent(gameObject.transform.GetChild(0)); // make it child to CF_viz obj for ease of deletion and handling
@@ -195,6 +154,8 @@ public class CF_interactable : MonoBehaviour
     }
     public void EndTrackingCf(){
         ActiveTrack = false;
+        Debug.Log("finished tracking end CF");
+        
     }
     // Update is called once per frame
 
