@@ -25,3 +25,4 @@ With the HoloLens 2 connected to the computer via USB-C, navigate to Debug and c
 
 it should then build onto the HoloLens 2 and run! Ensure the HoloLens is connected to the wi-fi network of the ROS-side PC (arise-lab 5 by default) and start the ROS-node there
 
+delete the QRCODE package in assets/packages/ if runtime error 
