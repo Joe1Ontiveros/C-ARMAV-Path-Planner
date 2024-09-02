@@ -63,7 +63,7 @@ Material:
     - _BumpScale: 1
     - _ColorWriteMask: 15
     - _CullMode: 2
-    - _CustomMode: 0
+    - _CustomMode: 2
     - _Cutoff: 0.5
     - _DetailNormalMapScale: 1
     - _DstBlend: 10
@@ -84,7 +84,7 @@ Material:
     - _SpecularHighlights: 1
     - _SrcBlend: 1
     - _UVSec: 0
-    - _WireThickness: 316
+    - _WireThickness: 504
     - _ZOffsetFactor: 0
     - _ZOffsetUnits: 0
     - _ZTest: 4

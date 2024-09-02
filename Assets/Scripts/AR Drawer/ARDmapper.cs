@@ -126,7 +126,7 @@ public class ARDmapper : MonoBehaviour
             
             pathobj.transform.position = new Vector3(j+d,0.0f,0.0f);
             objects_path.Add(pathobj);
-      }
+        }
       for(int j = 0;j<4;j++){ // loop for y, (1,2) to (-1,-2) meters
             int d = 1;
             if (j>2){
@@ -144,6 +144,21 @@ public class ARDmapper : MonoBehaviour
         objects_path.Add(pathobj);
         Debug.Log("Displaying Local Zero in Local Space");
     }
+
+    public void CalibrationExperiment(){
+        // we allign the 3D-origin in relation to a set 3D-sphere at the center of the room 
+        // world locking tools are used to maintain this origin throughout experimentation
+
+
+
+
+
+
+
+    }
+
+
+    
 }
 
 
