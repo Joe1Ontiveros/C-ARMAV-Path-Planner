@@ -24,11 +24,11 @@ using TMPro;
 
 // QR/CODE/origin handlers:
 
-using Microsoft.MixedReality.OpenXR.ARSubsystems;
+// using Microsoft.MixedReality.OpenXR.ARSubsystems;
 using System;
 using Unity.Collections;
 using UnityEngine;
-using UnityEngine.XR.ARFoundation;
+// using UnityEngine.XR.ARFoundation;
 
 
 
@@ -38,10 +38,8 @@ public class CF_server : MonoBehaviour
 {
     [SerializeField]
     public SceneEnabler UI_notify;
-
     protected ROSConnection ros;
     protected TimeR timeros;
-
     public Dictionary<string, GameObject> AllCF = new Dictionary<string, GameObject>(); // for keeping track of the crazyflies in the game scene, public access needed
     protected Random rand = new Random();
     protected GameObject cube; // temp ref for in-game objects
@@ -60,7 +58,6 @@ public class CF_server : MonoBehaviour
     [SerializeField]
     private bool emergency = false;
     public Color color;
-
     public GameObject root;
     public List<string> Allnames = new List<string>();
     private GameObject childtf = null;
@@ -129,20 +126,10 @@ public class CF_server : MonoBehaviour
         ros.RegisterPublisher<PathList>("/path_all_starling");
         ros.RegisterPublisher<PoseArray>("/navgoals_crazyflie");
         ros.RegisterPublisher<PoseArray>("/navgoals_starling");
-
         // ros.RegisterRosService<Str>("/enable_execution_hl2",HandleExpMode);
-
-        // ros.RegisterPublisher<
         ros.RegisterPublisher<poseROS>("/hololens_pose");
         ros.RegisterPublisher<poseROS>("/mav_sim_service");
         ros.RegisterPublisher<PoseArray>("/navgoal"); // publish an array of nav goal position for each drone
-        // ros.RegisterPublishe<poseROS>("/starling_simcheck");
-        // UI_notify = GameObject.Find("ROS_H").GetComponent<SceneEnabler>();
-        // ros.Subscribe<PoseStamped>("/hololens",updateHLpose); // subscribe to the hololens pose topic
-        // ros.RegisterRosService<Empty, Empty>("/emergency");
-        // debug.Log("fetching the crazyswarm [UseTFfetch called]");
-        //UseTFfetch();
-
         debug = GameObject.Find("Statexp")?.GetComponent<DebugUser>();
         if (debug == null)
         {
@@ -279,15 +266,12 @@ public class CF_server : MonoBehaviour
     Color GetBrightRandomColor()
     {
         bool colorExists = true;
-
         while (colorExists)
         {
             float r = UnityEngine.Random.Range(0.5f, 1f);
             float g = UnityEngine.Random.Range(0.5f, 1f);
             float b = UnityEngine.Random.Range(0.5f, 1f);
-
             color = new Color(r, g, b);
-
             // Check if the color already exists in the list of selected colors
             if (!selectedColors.Contains(color))
             {
@@ -521,7 +505,7 @@ public class CF_server : MonoBehaviour
     }
     public void Emerg(){// broadcast the emergency status in /swarm_stauts for the ros/linux side;
         debug.Log("the emergency function was called, broadcasting to swarm");
-        emergency = true;
+        //emergency = true; --> ENALBE IN CRAZYSWARM, DISABLED IN STARLING (WE HAVE REMOTE FAILSAFE)
         ros.Publish("/emergency",new Str("EM"));
     }
     public void ExecuteAll(){ // broadcast that we want to execute the uploaded paths (calls Fetch first then broadcast)
@@ -612,16 +596,16 @@ public class CF_server : MonoBehaviour
             }
         }   
         int indexx = 0;
-        PathList published_all_cf = new PathList(paths_crazyflie.Count, paths_crazyflie.ToArray(), cf_ids.ToArray());
+        //PathList published_all_cf = new PathList(paths_crazyflie.Count, paths_crazyflie.ToArray(), cf_ids.ToArray());
         PathList published_all_star = new PathList(paths_starling.Count, paths_starling.ToArray(), starling_ids.ToArray());
 
-         foreach (Path pathr in paths_crazyflie.ToArray())
-        {
-            indexx += 1;
-            string topicname = cf_ids[indexx - 1] + "_path_starling";
+         //foreach (Path pathr in paths_crazyflie.ToArray())
+        //{
+         //   indexx += 1;
+         //   string topicname = cf_ids[indexx - 1] + "_path_starling";
             // ros.RegisterPublisher<Path>(topicname);
-            ros.Publish(topicname, pathr);
-        }
+         //   ros.Publish(topicname, pathr);
+        //}
 
         foreach (Path pathr in paths_starling.ToArray())
         {
@@ -631,14 +615,14 @@ public class CF_server : MonoBehaviour
             ros.Publish(topicname, pathr);
         }
 
-        if (paths_crazyflie.Count > 0)
-        {
-            ros.Publish("/path_all_crazyflie", published_all_cf);
-        }
-        else
-        {
-            debug.Log("No crazyflie paths were detected");
-        }
+        //if (paths_crazyflie.Count > 0)
+        //{
+        //    ros.Publish("/path_all_crazyflie", published_all_cf);
+        //}
+        //else
+        //{
+        //    debug.Log("No crazyflie paths were detected");
+        //}
 
         if (paths_starling.Count > 0)
         {
@@ -706,7 +690,8 @@ public class CF_server : MonoBehaviour
         }
         debug.Log("all path's were deleted");
     }
-    
+    // ^  TODO: fix paths not deleted on re-couritine/interacted again [they become null and inaccessible], also edit interaction to allow for continuing 
+    // a path instead of restarting
     public void NavSwarm_Goal(){
         // we call publish paths but with the command flag as navgoal
         // on the ros side we will handle the removing of middle points nad only get the first and last point as the nav goal start and end
