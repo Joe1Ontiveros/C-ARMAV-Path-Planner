@@ -411,6 +411,10 @@ public class CF_server : MonoBehaviour
             debug.Log("No ARMarker found under Trackables.");
             return null;
         }
+        else
+        {
+            arMarker.position = arMarker.position + new Vector3(-0.2032f, 0, 0); // Adjust by 0.2032m on the y-axis
+        }
 
         Transform rosExamples = arMarker.Find("ROSExamples");
         if (rosExamples == null)
@@ -419,12 +423,12 @@ public class CF_server : MonoBehaviour
             return null;
         }
 
+
         // Set the orientation of the parent to match the "map" GameObject
         Transform mapTransform = GameObject.Find("map")?.transform;
         if (mapTransform != null)
         {
             rosExamples.rotation = mapTransform.rotation;
-            // rosExamples.position = rosExamples.position + new Vector3(0,0,0.20f); // Adjust by 26cm on the y-axis
         }
 
         debug.Log($"Found correct parent: {rosExamples.name}");
