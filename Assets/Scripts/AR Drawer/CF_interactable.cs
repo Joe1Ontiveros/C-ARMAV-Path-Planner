@@ -132,7 +132,7 @@ public class CF_interactable : MonoBehaviour
         return (float)value;
     }
     // todo: ensure courotine does delete the path/restart its creation unless delete function, 
-#   // that is start from end of array and append as needed (if exists, add positions, else anew/as current script)
+   // that is start from end of array and append as needed (if exists, add positions, else anew/as current script)
     IEnumerator IllustratePath() // becauuse of the courtine, we need to place this script elsewhere and have it called by the interaction object, to prevent the obj being un-interactable during execution
     {
         debug.Log($"Interactable for {gameObject.name} was called");
