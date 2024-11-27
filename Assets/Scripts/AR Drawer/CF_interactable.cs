@@ -15,6 +15,7 @@ using BoolStringPrimative = RosMessageTypes.Std.StringMsg;
 using RosQuart = RosMessageTypes.Geometry.QuaternionMsg;
 using Header = RosMessageTypes.Std.HeaderMsg;
 using TimeR = RosMessageTypes.BuiltinInterfaces.TimeMsg;
+using UnityEditor.UI;
 
 // we use this script to handle path creation as the user picks up a an object, attached to each CF representative object
 
@@ -135,6 +136,14 @@ public class CF_interactable : MonoBehaviour
    // that is start from end of array and append as needed (if exists, add positions, else anew/as current script)
     IEnumerator IllustratePath() // becauuse of the courtine, we need to place this script elsewhere and have it called by the interaction object, to prevent the obj being un-interactable during execution
     {
+        if(public_path!= null)
+        {
+            // delete the path and clear the 3d objects (call delete path)
+            DeletePath();
+            
+        }
+
+
         debug.Log($"Interactable for {gameObject.name} was called");
         posemsgs = new List<Pose>();
         List<PoseStamped> posestamps = new List<PoseStamped>();
@@ -176,6 +185,7 @@ public class CF_interactable : MonoBehaviour
             yield return new WaitForSeconds(0.25f);
             // creating vector-lines:
             GameObject pathobj = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            pathobj.name = $"Path_{gameObject.name}_";
             // pathobj.transform.SetParent(gameObject.transform.GetChild(0)); // make it child to CF_viz obj for ease of deletion and handling
             pathobj.transform.localScale -= new Vector3(0.99f, 0.99f, 0.99f); //
             pathobj.transform.position = pos;
