@@ -562,6 +562,22 @@ public class CF_server : MonoBehaviour
         // deleting (trsh button) and other functions do not abide by the original origin, (so path creation/etc. wont either
     }
 
+    public void CullStrayPaths()
+    {
+        // we handle paths that sometimes lose parent/object association and are stray (un-accessible with code)
+        GameObject[] allobjs = UnityEngine.Object.FindObjectsOfType<GameObject>();
+        foreach(GameObject obj in allobjs)
+        {
+            if(obj.activeInHierarchy && obj.name.Contains("Path_"))
+            {
+                // remove the object and handle 
+                Destroy(obj);
+            }
+        }
+        debug.Log("removed all stray objects");
+        //    for(Object obj in )
+    }
+
     public void AprilTagORIGIN(){
         GameObject OriginMark = GameObject.Find("NewOrigin");
         var tempTransform = new GameObject().transform;
@@ -688,6 +704,8 @@ public class CF_server : MonoBehaviour
             debug.Log($"accessed {cf.Value.name} for deletion of path");
         }
         debug.Log("all path's were deleted");
+        CullStrayPaths();
+        debug.Log("Stray path's were deleted");
     }
     // ^  TODO: fix paths not deleted on re-couritine/interacted again [they become null and inaccessible], also edit interaction to allow for continuing 
     // a path instead of restarting
