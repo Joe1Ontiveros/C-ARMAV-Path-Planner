@@ -52,7 +52,6 @@ public class CF_server : MonoBehaviour
     public int DroneType; // 0 is crazyflie, 1 is mavstarling, 2+ defaults to crazyflie
     List<GameObject> objlist = new List<GameObject>();
     // List<Vector3> objvectors = new List<Vector3>();
-    Vector3 HoloStart_pos = new Vector3(0,0,0);
     List<poseROS> cflist = new List<poseROS>();
     List<string> nametrack = new List<string>();
     [SerializeField]
@@ -65,7 +64,6 @@ public class CF_server : MonoBehaviour
     private Vector3 HLpose;
     private bool swarm_nav = false;
     private List<Color> selectedColors = new List<Color>();
-    List<object> Instn = new List<object>();
 
     // helper/temp-declared vars
     private Transform parentTransform;
@@ -247,19 +245,10 @@ public class CF_server : MonoBehaviour
     }
     void UpdateExistingObject(GameObject cfx, GameObject cfxobj)
     {
-        Vector3 unityWorldPosition = cfx.transform.position;
-        Vector3 localPosition;
-        if (parentTransform != null)
-        {
-            localPosition = unityWorldPosition + parentTransform.position;
-            localPosition.y = 1.0f;
-        }
-        else
-        {
-            localPosition = Vector3.zero;
-        }
-        Quaternion localRotation = cfx.transform.rotation;
-        // Update the existing object's position and rotation
+        // Vector3 unityWorldPosition = cfx.transform.position;
+        // Vector3 localPosition;
+        (Vector3 localPosition, Quaternion localRotation) = FromROS(cfx.transform.position, cfx.transform.rotation, parentTransform.position);
+        localPosition.y = .45f;
         cfxobj.transform.position = localPosition;
         cfxobj.transform.rotation = localRotation;
     }
@@ -289,19 +278,14 @@ public class CF_server : MonoBehaviour
 
         // Log the original position and rotation
         debug.Log($"Original position: {cfx.transform.position}, rotation: {cfx.transform.rotation.eulerAngles}");
-
+        // Vector3 unityWorldPosition = cfx.transform.position.From<FLU>();
         // Find the correct parent transform
         parentTransform = FindCorrectParentTransform();
 
-
-
-
         if (root != null && parentTransform != null && cf_type == false)// starling transformations
         {
-            Vector3 unityWorldPosition = cfx.transform.position;
-            Vector3 localPosition = unityWorldPosition + parentTransform.position;
-            Quaternion localRotation = cfx.transform.rotation;
-
+            
+            (Vector3 localPosition, Quaternion localRotation) = FromROS(cfx.transform.position, cfx.transform.rotation, parentTransform.position);
             GameObject cfxr = Instantiate(root, localPosition, localRotation, parentTransform);
             Renderer renderer = cfxr.GetComponent<Renderer>();
             if (renderer != null)
@@ -373,7 +357,26 @@ public class CF_server : MonoBehaviour
             }
         }
     }
+    public (Vector3, Quaternion) FromROS(Vector3 ps, Quaternion rot,Vector3 parentTf,bool inverse = false)
+    {
+        Vector3 position;
+        Quaternion rotation;
 
+        if (!inverse)
+        {
+            position = new Vector3(-ps.y, 0.5f, ps.x) + parentTf; // ROS TO UNITY with fixed height
+            rotation = Quaternion.Inverse(rot);
+
+        }
+        else
+        {
+            position = new Vector3(ps.z, ps.x, -ps.y) -  parentTf; // UNITY TO ROS
+            rotation = Quaternion.Inverse(rot);
+        }
+        // Adjust the y position based on the specific requirements
+        // position.y = ps.y; // Set y to the original y value from the input position
+        return (position, rotation);
+    }
     public void disable_nav(){
         // disable nav goal publishing:
         swarm_nav = false;
@@ -435,13 +438,7 @@ public class CF_server : MonoBehaviour
         return rosExamples;
     }
 
-    // // Implement this method if you're still using it
-    // Vector3 ConvertRightHandedToLeftHandedVector(Vector3 rightHanded)
-    // {
-    //     return new Vector3(rightHanded.x, rightHanded.y, -rightHanded.z);
-    // }
 
-   
     void HandleTestMode()
     {
         TEST_CF();
@@ -565,8 +562,6 @@ public class CF_server : MonoBehaviour
         // deleting (trsh button) and other functions do not abide by the original origin, (so path creation/etc. wont either
     }
 
-
-
     public void AprilTagORIGIN(){
         GameObject OriginMark = GameObject.Find("NewOrigin");
         var tempTransform = new GameObject().transform;
@@ -619,14 +614,14 @@ public class CF_server : MonoBehaviour
             ros.Publish(topicname, pathr);
         }
 
-        //if (paths_crazyflie.Count > 0)
-        //{
+        // if (paths_crazyflie.Count > 0)
+        // {
         //    ros.Publish("/path_all_crazyflie", published_all_cf);
-        //}
-        //else
-        //{
+        // }
+        // else
+        // {
         //    debug.Log("No crazyflie paths were detected");
-        //}
+        // }
 
         if (paths_starling.Count > 0)
         {

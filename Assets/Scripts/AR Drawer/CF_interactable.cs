@@ -2,6 +2,24 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using System;
+
+
+///
+
+
+
+
+
+//  USE THIS THE SCENE/UNITY PROJECT WHERE THIS SCRIPT IS LOCATED! 
+
+
+
+
+
+
+
+
+//
 // using Console;
 
 using Unity.Robotics.ROSTCPConnector.ROSGeometry;
@@ -33,6 +51,7 @@ public class CF_interactable : MonoBehaviour
     private Material[] materials;
     private int currentMaterialSelection;
     private ROSConnection ros;
+    public Transform rosExamples;
     public float interaction_status;
     // vars, one for each block
     public GameObject Interactable;
@@ -121,7 +140,6 @@ public class CF_interactable : MonoBehaviour
     {
         lastInteractionTime = DateTime.Now;
     }
-
     public float CheckTimestampAndAssignValue()
     {
         TimeSpan timeSinceLastInteraction = DateTime.Now - lastInteractionTime;
@@ -132,40 +150,31 @@ public class CF_interactable : MonoBehaviour
         return (float)value;
     }
     // todo: ensure courotine does delete the path/restart its creation unless delete function, 
-   // that is start from end of array and append as needed (if exists, add positions, else anew/as current script)
-    IEnumerator IllustratePath() // becauuse of the courtine, we need to place this script elsewhere and have it called by the interaction object, to prevent the obj being un-interactable during execution
+
+
+    IEnumerator IllustratePath() // because of the coroutine, we need to place this script elsewhere and have it called by the interaction object, to prevent the obj being un-interactable during execution
     {
-        debug.Log($"Interactable for {gameObject.name} was called");
         posemsgs = new List<Pose>();
         List<PoseStamped> posestamps = new List<PoseStamped>();
         objects_path = new List<GameObject> { };
-        // List<GameObject> objects_path = new List<GameObject>{};
         int i = 0;
         timeout = 0;
         // create an empty object, this will house our truth path made by the user which can be turned on or off
-        // GameObject .
         // 2-step check/add for positions, until timeout reached or button end-press
-        while (ActiveTrack == true && timeout < 400)
+        while (ActiveTrack == true && timeout < 800)
         {
             i += 1;
             Vector3 pos = Interactable.transform.position;
-            //if(Check_Pose(pos)==false){ // chekc if the pose is valid before entering  -> pushed to the ros side (less compute)
-            Quaternion rotat = new Quaternion(Interactable.transform.localScale.x, Interactable.transform.localScale.y, Interactable.transform.localScale.z, 1);
-            Point posr = pos.To<FLU>(); // we convert back to the original optitrack coordinate frame then add
-            RosQuart rot = rotat.To<FLU>();
-            newmsg = new Pose
-            (
-                posr,
-                rot
-            );
+            Quaternion rotat = Interactable.transform.rotation;
 
-            // Undo the transforms from the origin alignment
-            Vector3 unityWorldPosition = newmsg.position.From<FLU>();
-            Vector3 localPosition = new Vector3(-unityWorldPosition.x, unityWorldPosition.y, -unityWorldPosition.z) + parentTransform.position;
-            Quaternion localRotation = newmsg.orientation.From<FLU>();
-            newmsg.position = localPosition.To<FLU>();
-            newmsg.orientation = localRotation.To<FLU>();
-            // concatination of CreatePath() to reduce general runtime [Perfomance Patch 1]: reduction from ~O(n^2) to O(n)->64
+            // Convert the position and rotation using FromROS function
+            (Vector3 localPosition, Quaternion localRotation) = FromROS(pos, rotat, parentTransform.position, true);
+        
+            // Create the new Pose message directly
+            Point posr = new Point(localPosition.x, localPosition.y, -1*localPosition.z);
+            RosQuart rot = new RosQuart(localRotation.x, localRotation.y, localRotation.z, localRotation.w);
+            newmsg = new Pose(posr, rot);
+
             timeros = new TimeR((uint)(i + 1), (uint)i);
             header.stamp = timeros;
             header.frame_id = "map";
@@ -174,35 +183,111 @@ public class CF_interactable : MonoBehaviour
             timeout += 1;
             debug.Log("added new positional data to interacted object ROS Msg");
             yield return new WaitForSeconds(0.25f);
-            // creating vector-lines:
+
+            // Creating vector-lines:
             GameObject pathobj = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            // pathobj.transform.SetParent(gameObject.transform.GetChild(0)); // make it child to CF_viz obj for ease of deletion and handling
-            pathobj.transform.localScale -= new Vector3(0.99f, 0.99f, 0.99f); //
+            pathobj.transform.localScale -= new Vector3(0.99f, 0.99f, 0.99f);
             pathobj.transform.position = pos;
-            // Quaternion rosquart = newmsg.pose.orientation.From<FLU>();
-            // pathobj.transform.rotation = rosquart;
+
+
+            // if (i == 800 || !ActiveTrack)
+            // {
+            GameObject finalPathObj = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            finalPathObj.transform.localScale -= new Vector3(0.99f, 0.99f, 0.99f);
+            finalPathObj.transform.position = localPosition;
+            // finalPathObj.transform.rotation = localRotation;
+            // rotations do not get visualized due the transform (its not really accurate in Unity )
+            finalPathObj.GetComponent<Renderer>().material.color = Color.green;
+            objects_path.Add(finalPathObj); // add to the list so we can delete as normal
+
+            // }
+
             if (i > 2 && objects_path.Count > i - 2)
-            { // we create the line as the cf is being interacted with, so user can see it [broken]
-                // index += 1;, so index_2 should be +1;
+            {
                 pathobj.AddComponent<LineRenderer>();
                 LineRenderer lr = pathobj.GetComponent<LineRenderer>();
                 lr.material = new Material(Shader.Find("Sprites/Default"));
                 lr.material.SetColor("_WireColor", meshRenderer.material.GetColor("_WireColor"));
-                lr.SetColors(c1, c2); // white to [C2] , we will change C2 to aligh with each CF (different colors for each CF)
+                lr.SetColors(c1, c2); // white to [C2], we will change C2 to align with each CF (different colors for each CF)
                 lr.SetWidth(.0009f, .0009f);
                 lr.SetPosition(0, objects_path[i - 2].transform.position); // the first pos of line is made, with the previous pathobj as start 
                 lr.SetPosition(1, pathobj.transform.position); // the first pos of line is made, with pathobj as end 
             }
             objects_path.Add(pathobj);
-            public_path = new Path(
-                header,
-                posestamps.ToArray()
-            );
+            public_path = new Path(header, posestamps.ToArray());
         }
-        debug.Log($"exiting Courotine of {gameObject.name}");
-        // the path is assigned to  the publicly accesible path object, we save it until its time to upload, then upload all the poses
+        debug.Log($"exiting Coroutine of {gameObject.name}");
+        // the path is assigned to the publicly accessible path object, we save it until its time to upload, then upload all the poses
         // from each cf# object on the gamescene
     }
+
+   // that is start from end of array and append as needed (if exists, add positions, else anew/as current script)
+    // IEnumerator IllustratePath() // becauuse of the courtine, we need to place this script elsewhere and have it called by the interaction object, to prevent the obj being un-interactable during execution
+    // {
+    //     posemsgs = new List<Pose>();
+    //     List<PoseStamped> posestamps = new List<PoseStamped>();
+    //     objects_path = new List<GameObject> { };
+    //     int i = 0;
+    //     timeout = 0;
+    //     // create an empty object, this will house our truth path made by the user which can be turned on or off
+    //     // 2-step check/add for positions, until timeout reached or button end-press
+    //     while (ActiveTrack == true && timeout < 800)
+    //     {
+    //         i += 1;
+    //         Vector3 pos = Interactable.transform.position;
+    //         //if(Check_Pose(pos)==false){ // chekc if the pose is valid before entering  -> pushed to the ros side (less compute)
+    //         Quaternion rotat = new Quaternion(Interactable.transform.localScale.x, Interactable.transform.localScale.y, Interactable.transform.localScale.z, 1);
+    //         Point posr = pos.To<FLU>(); // we convert back to the original optitrack coordinate frame then add
+    //         RosQuart rot = rotat.To<FLU>();
+    //         newmsg = new Pose
+    //         (
+    //             posr,
+    //             rot
+    //         );
+    //         // Undo the transforms from the origin alignment
+    //         Vector3 unityWorldPosition = newmsg.position.From<FLU>();
+    //         Vector3 localPosition = new Vector3(-unityWorldPosition.x, unityWorldPosition.y, -unityWorldPosition.z) + parentTransform.position;
+    //         Quaternion localRotation = newmsg.orientation.From<FLU>();
+    //         newmsg.position = localPosition.To<FLU>();
+    //         newmsg.orientation = localRotation.To<FLU>();
+    //         // concatination of CreatePath() to reduce general runtime [Perfomance Patch 1]: reduction from ~O(n^2) to O(n)->64
+    //         timeros = new TimeR((uint)(i + 1), (uint)i);
+    //         header.stamp = timeros;
+    //         header.frame_id = "map";
+    //         postimed = new PoseStamped(header, newmsg);
+    //         posestamps.Add(postimed);
+    //         timeout += 1;
+    //         debug.Log("added new positional data to interacted object ROS Msg");
+    //         yield return new WaitForSeconds(0.25f);
+    //         // creating vector-lines:
+    //         GameObject pathobj = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+    //         // pathobj.transform.SetParent(gameObject.transform.GetChild(0)); // make it child to CF_viz obj for ease of deletion and handling
+    //         pathobj.transform.localScale -= new Vector3(0.99f, 0.99f, 0.99f); //
+    //         pathobj.transform.position = pos;
+    //         // Quaternion rosquart = newmsg.pose.orientation.From<FLU>();
+    //         // pathobj.transform.rotation = rosquart;
+    //         if (i > 2 && objects_path.Count > i - 2)
+    //         { // we create the line as the cf is being interacted with, so user can see it [broken]
+    //             // index += 1;, so index_2 should be +1;
+    //             pathobj.AddComponent<LineRenderer>();
+    //             LineRenderer lr = pathobj.GetComponent<LineRenderer>();
+    //             lr.material = new Material(Shader.Find("Sprites/Default"));
+    //             lr.material.SetColor("_WireColor", meshRenderer.material.GetColor("_WireColor"));
+    //             lr.SetColors(c1, c2); // white to [C2] , we will change C2 to aligh with each CF (different colors for each CF)
+    //             lr.SetWidth(.0009f, .0009f);
+    //             lr.SetPosition(0, objects_path[i - 2].transform.position); // the first pos of line is made, with the previous pathobj as start 
+    //             lr.SetPosition(1, pathobj.transform.position); // the first pos of line is made, with pathobj as end 
+    //         }
+    //         objects_path.Add(pathobj);
+    //         public_path = new Path(
+    //             header,
+    //             posestamps.ToArray()
+    //         );
+    //     }
+    //     debug.Log($"exiting Courotine of {gameObject.name}");
+    //     // the path is assigned to  the publicly accesible path object, we save it until its time to upload, then upload all the poses
+    //     // from each cf# object on the gamescene
+    // }
 
     public void CF_select()
     {
@@ -254,25 +339,64 @@ public class CF_interactable : MonoBehaviour
             debug.Log("No ARMarker found under Trackables.");
             return null;
         }
+        else
+        {
+            arMarker.position = arMarker.position + new Vector3(-0.2032f, 0, 0); // Adjust by 0.2032m on the y-axis
+        }
 
-        Transform rosExamples = arMarker.Find("ROSExamples");
+        rosExamples = arMarker.Find("ROSExamples");
         if (rosExamples == null)
         {
             debug.Log("ROSExamples not found under ARMarker.");
+            // debug.LogError($"COULD NOT FIND ROSExamples under ARMARKER {arMarker.name}");
             return null;
         }
+        else{
+            Transform mapTransform = GameObject.Find("map")?.transform;
 
-        // Set the orientation of the parent to match the "map" GameObject
-        Transform mapTransform = GameObject.Find("map")?.transform;
-        if (mapTransform != null)
-        {
             rosExamples.rotation = mapTransform.rotation;
-            rosExamples.position = rosExamples.position + new Vector3(0.1f, 0, 0);
+            // debug.Log($"Found correct parent: {rosExamples}");
+            return rosExamples;
         }
 
-        debug.Log($"Found correct parent: {rosExamples.name}");
-        return rosExamples;
+        // // Set the orientation of the parent to match the "map" GameObject
+        // Transform mapTransform = GameObject.Find("map")?.transform;
+        // if (mapTransform != null)
+        // {
+        //     rosExamples.rotation = mapTransform.rotation;
+        // }
+
+        // if (rosExamples != null)
+        // {
+        //     debug.Log($"Found correct parent: {rosExamples}");
+        // }
+        // else
+        // {
+        //     debug.Log("ROSExamples is null.");
+        // }
+        // return rosExamples;
     }
+
+
+    public (Vector3, Quaternion) FromROS(Vector3 ps, Quaternion rot,Vector3 parentTf, bool inverse = false)
+    {
+        Vector3 position;
+        Quaternion rotation;
+
+        if (!inverse)
+        {
+            position = new Vector3(-ps.y, ps.z, ps.x) + parentTf; // ROS TO UNITY
+            rotation = Quaternion.Inverse(rot);
+        }
+        else
+        {
+            position = new Vector3(ps.z, ps.x, -ps.y) -  parentTf; // UNITY TO ROS
+            rotation = Quaternion.Inverse(rot);
+        }
+
+        return (position, rotation);
+    }
+
 
     public void Init_CFtrack()
     {
