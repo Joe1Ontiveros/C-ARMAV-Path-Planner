@@ -1,0 +1,6 @@
+{
+    "ros.distro": "noetic",
+    "files.exclude": {
+        "**/*.meta": true
+    }
+}
