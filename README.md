@@ -1,13 +1,8 @@
 # C-ARMAV-Path-Planner 
 CARMAV for short! 
 
-An open-source Centralized ARMAV Path Planner, Utilizes Unity 2021 &amp; MKTR3 Toolkit from Microsoft () to leverage the HoloLens 2 &amp; ROS for Multi-MAV Path Planning and tasking. 
-Our goal with this project is to make a research-ready augmented & virtual reality ready 
-
-# Development Cycles
-See our twilio board for information on upcoming releases and updates
-(coming soon)
-
+A soon-to-be-open-source Centralized ARMAV Path Planner, Utilizes Unity 2021 &amp; MKTR3 Toolkit from Microsoft () to leverage the HoloLens 2 &amp; ROS for Multi-MAV Path Planning and tasking. 
+Our goal with this project is to simplify the creation of paths in an AR environment for Drones & robots alike using the Unity and ROS platform and allow for user's to expand on our resesarch and findings with ease.
 
 # Platforms
 Our software is compatible with the Hololens 2 and soon, the Quest 2 & 3.
