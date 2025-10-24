@@ -1,0 +1,18 @@
+
+to launch with Rviz/rostopic sensors
+
+on this pc: 
+
+source devel/setup.bash
+
+roslaunch src/mavscripts/launch/readout_sensors.rviz (or any custom-made launch)
+
+on voxl:
+
+adb shell < to get into voxl (connect it via usb-c)
+source /opt/ros/melodic/setup.bash
+
+roslaunch voxl_mpa_to_ros voxl_mpa_to_ros.launch
+
+open rviz or use the sensors from there, they are displayed as rostopics on this host pc (rostopic list) 
+

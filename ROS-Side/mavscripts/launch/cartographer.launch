@@ -1,0 +1,7 @@
+<launch>
+  <arg name="cartographer_config" default="$voxelstarling_ws/src/mavscripts/src/cartographer.launch" />
+ 
+  <node name="cartographer_node" pkg="cartographer_ros" type="cartographer_node" output="screen" args="-configuration_filename $(arg cartographer_config)">
+    <param name="use_sim_time" value="true"/>
+  </node>
+</launch>

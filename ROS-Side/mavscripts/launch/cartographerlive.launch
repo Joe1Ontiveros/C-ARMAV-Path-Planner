@@ -1,0 +1,37 @@
+<launch>
+
+    <node name="starling_transform" pkg="mavscripts" type="transformalignment.py"/> 	
+    <!-- <node name="remapper" pkg="tf_remapper_cpp" type="tf_remap">
+        <rosparam param="mappings">[{old: /world,new: /starlinglink}]</rosparam>
+    </node> -->
+
+
+	<node name="rviz" pkg="rviz" type="rviz" args="-d $(find mavscripts)/launch/starling.rviz"/>
+
+  <param name="robot_description"
+    textfile="$(find cartographer_ros)/urdf/backpack_2d.urdf" />
+
+ 
+
+
+  <!-- <node name="pointcloud_to_laserscan_node" pkg="pointcloud_to_laserscan" type="pointcloud_to_laserscan_node"/>
+    <remap from="tof_pc" to="/cloud_in" /> -->
+  <node name="cartographer_node" pkg="cartographer_ros"
+      type="cartographer_node" args="
+          -configuration_directory $(find mavscripts)/scripts/
+          -configuration_basename cartographer.lua"
+      output="screen">
+<!-- we remap these starling topics to fix this error :[ WARN] [1720052191.841483259]: W0703 18:16:31.000000 67074 node.cc:883] Expected topic "points2_1" (trajectory 0) (resolved topic "/horizontal_laser_3d") but no publisher is currently active.
+[ WARN] [1720052191.841641171]: W0703 18:16:31.000000 67074 node.cc:883] Expected topic "points2_2" (trajectory 0) (resolved topic "/vertical_laser_3d") but no publisher is currently active.
+ -->
+
+
+    <remap from="/points2" to="tof_pc" />
+  </node>
+
+  <node name="cartographer_occupancy_grid_node" pkg="cartographer_ros"
+      type="cartographer_occupancy_grid_node" args="-resolution 0.05" />
+
+    
+</launch>
+<!-- From ~/voxelstarling_ws/src/cartographer_ros/cartographer_ros/launch/backpack_3d.launch, edited for starling/lua config -->

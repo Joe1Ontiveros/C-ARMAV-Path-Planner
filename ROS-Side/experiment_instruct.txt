@@ -1,0 +1,32 @@
+in seperate terminal: 
+cd ~/voxelstarling_ws
+./setup.sh
+# ^ roscore setup 
+in seperate terminal: 
+cd ~/Desktop 
+./QGroundControl.AppImage
+
+Run the following in order:
+
+cd ~/voxelstarling_ws 
+
+source devel/setup.bash
+roslaunch mavscripts starling_offboard_manager.launch
+# MONITORING/EXECUTION:
+
+during experiment, we will rely on CLI provided by experiment.py,
+when you are ready to execute a path, type EXECUTE or exec, or start or 
+if you need to stop or disable executability, type stop, cancel or x 
+
+
+# for the MAV: 
+ssh root@192.168.248.236
+run this on startup :
+./setupall.sh 
+
+# For the hololens, 
+start app, then stare at centermost QR-code, run the refresh button on CF1 alignment to QR-code 
+
+Start user study, follow study_proctor.pdf 
+
+

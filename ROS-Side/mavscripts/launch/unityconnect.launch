@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<launch>
+
+	<!-- optional: start ROS TCP for HoloLens connections -->
+	<include file="$(find ros_tcp_endpoint)/launch/endpoint.launch" args="tcp_ip:=192.168.0.244"/> 
+
+</launch>
+

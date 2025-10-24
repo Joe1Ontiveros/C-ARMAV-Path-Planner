@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<launch>
+	  <include file="$(find ros_tcp_endpoint)/launch/endpoint.launch" args="tcp_ip:=192.168.155.124"/> # change the ip as needed for hololens connection
+
+	<node name="transformation_fix" pkg="mavscripts" type="$(find mavscripts)/scripts/transformation_fix"/> 	
+
+	<!-- <node name="starling_transformposepy" pkg="mavscripts" type="transform_pose.py"/> 	 -->
+	 <include file="$(find octomap_server)/launch/octomap_starling.launch"/> 
+	<node name="rviz" pkg="rviz" type="rviz" args="-d $(find mavscripts)/launch/starling.rviz"/>
+
+
+</launch>

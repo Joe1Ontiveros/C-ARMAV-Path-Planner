@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<launch>
+    <!-- <include file="$(find ros_tcp_endpoint)/launch/endpoint.launch" args="tcp_ip:=192.168.155.124"/> # change the ip as needed for hololens connection -->
+	
+    <!-- assigns connected UAV's to a specific /uav#/ instance for swarm handling -->
+    <include file="$(find mavros)/launch/px4.launch" ns="drone_0" >
+		<arg name="tgt_system" value="1" />
+		<arg name="fcu_url" value="192.168.248.236://:14030@" />
+	</include>
+
+	<include file="$(find mavros)/launch/px4.launch" ns="drone_1" >
+		<arg name="tgt_system" value="2" />
+		<arg name="fcu_url" value="192.168.249.52://:14031@" />
+	</include>
+    
+
+    <!-- start px4/mavros and re-assign -->
+
+    <node name="transformation_fix" pkg="mavscripts" type="$(find mavscripts)/transformation_fix"/> 	
+	<!-- <node name="starling_transformposepy" pkg="mavscripts" type="transform_pose.py"/> 	 -->
+    <include file="$(find octomap_server)/launch/octomap_starling.launch"/> 
+	<node name="rviz" pkg="rviz" type="rviz" args="-d $(find mavscripts)/launch/starling.rviz"/>
+
+
+</launch>

@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<launch>
+
+	<!-- optional: start ROS TCP for HoloLens connections -->
+    <node name="rviz" pkg="rviz" type="rviz" args="-d $(find mavscripts)/launch/phobos.rviz"/>
+
+	<!-- <include file="$(find ros_tcp_endpoint)/launch/endpoint.launch" args="tcp_ip:=10.42.0.4"/>  -->
+    <!-- start rivz and -->
+    <!-- Start Toads and Frogs command-visualizer -->
+    <!-- <node pkg="mavscripts" type="phobosHL2.py" name="phobosHL2" required="false" output="screen"/>	 -->
+
+</launch>
+

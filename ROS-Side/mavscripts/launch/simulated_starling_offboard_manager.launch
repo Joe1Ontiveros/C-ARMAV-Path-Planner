@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<launch>
+
+	<node name="sim_mavrostf_bridge" pkg="mavscripts" type="sim_mavrostf_bridge"/> 
+	<node pkg="mavscripts" type="starlingswarmSIM.py" name="starlingswarmSIM" required="false" output="screen"/>	
+	<!-- <node name="starling_transformposepy" pkg="mavscripts" type="transform_pose.py"/> 	 -->
+	<!-- optional: start ROS TCP for HoloLens connections -->
+	<include file="$(find ros_tcp_endpoint)/launch/endpoint.launch">
+	
+		<arg name="tcp_ip" value="192.168.0.244"/>
+	</include>
+
+	<node name="rviz" pkg="rviz" type="rviz" args="-d $(find mavscripts)/launch/starling.rviz"/>
+</launch>
+

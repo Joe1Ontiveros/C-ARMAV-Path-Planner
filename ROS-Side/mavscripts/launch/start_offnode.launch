@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<launch>
+	<!-- Include the MAVROS node with SITL and Gazebo -->
+
+	<!-- Our node to control the drone -->
+	<!-- 1mav_demo -->
+	<node pkg="mavscripts" type="starlingswarm.py" name="starlingswarm" required="true" output="screen"/>	
+
+
+
+	<!-- swarm arm-disarm demo: -->
+	<!-- <node pkg="mavscripts" type="armswarm_demo.py" name="arm_swarm_demo" required="true" output="screen"/>	 -->
+	<!--- used to launch rviz-->
+	  <!-- <node name="rviz" pkg="rviz" type="rviz" args="-d $(find mavscripts)/launch/test.rviz"/> -->
+
+</launch>
