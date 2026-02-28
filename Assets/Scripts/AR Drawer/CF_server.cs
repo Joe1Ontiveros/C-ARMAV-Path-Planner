@@ -14,40 +14,23 @@ using Quart = RosMessageTypes.Geometry.QuaternionMsg;
 using Random = System.Random;
 using Str = RosMessageTypes.Std.StringMsg;
 using PathList = RosMessageTypes.Swarm.PathListMsg;
-using PointCloud = RosMessageTypes.Sensor.PointCloudMsg;
 using Empty = RosMessageTypes.Std.EmptyMsg;
 using TimeR = RosMessageTypes.BuiltinInterfaces.TimeMsg;
 using Marker = RosMessageTypes.Visualization.MarkerMsg;
-// handles the main functions for CrazySwarm/Communication between the HoloLens 3D objects, and its associated MAV.
-using TextMeshProUGUI = TMPro.TextMeshProUGUI;
 using TMPro;
-
-// QR/CODE/origin handlers:
-
-// using Microsoft.MixedReality.OpenXR.ARSubsystems;
-using System;
-using Unity.Collections;
-using UnityEngine;
-// using UnityEngine.XR.ARFoundation;
-
-
-
-
-
 public class CF_server : MonoBehaviour
 {
     [SerializeField]
     public SceneEnabler UI_notify;
+
     protected ROSConnection ros;
     protected TimeR timeros;
     public Dictionary<string, GameObject> AllCF = new Dictionary<string, GameObject>(); // for keeping track of the crazyflies in the game scene, public access needed
     protected Random rand = new Random();
-    protected GameObject cube; // temp ref for in-game objects
+    private uniformTFROS Tfr;
     protected GameObject Hololens; // set it to be the default camera of the scene by default (hololens view)
     private Quaternion OrientRS;
     private Marker mark = null;
-    public string mocap_mode = "def";
-    protected GameObject Boundary;
     private DebugUser debug;
     public int DroneType; // 0 is crazyflie, 1 is mavstarling, 2+ defaults to crazyflie
     List<GameObject> objlist = new List<GameObject>();
@@ -60,74 +43,48 @@ public class CF_server : MonoBehaviour
     public GameObject root;
     public List<string> Allnames = new List<string>();
     private GameObject childtf = null;
-    private GameObject HoloLensPOS;
     private Vector3 HLpose;
+    public bool manualset = false;
     private bool swarm_nav = false;
+    private Transform cachedParentTransform = null;
     private List<Color> selectedColors = new List<Color>();
-
     // helper/temp-declared vars
-    private Transform parentTransform;
+    public Transform parentTransform;
     private GameObject cfx;
     private GameObject cfxr;
-    // private GameObject cfxr;
-    private GameObject starling; 
-    public bool individual = false;
-    private bool test = false;
     private TMP_Text textMesh;
-
     private List<GameObject> selectedCFs;
     private List<string> selectedCFNames;
     private GameObject origin_p;
-    private bool experimental;
     private List<Path> paths_crazyflie = new List<Path>();
-    private List<Path> paths_starling = new List<Path>();
     private List<string> cf_ids = new List<string>();
-    private List<string> starling_ids = new List<string>();
-
+    public CF_interactable recently_interacted;
+    // scene object to use: 
+    [SerializeField]
+    public ARDmapper Mapping;
     // Start is called before the first frame update
     // sets a world-anchor at the base of the optitrack node, so evey other object is relatively positioned to it, 
     // rather than to the hololens 2;
-    void TEST_CF(){
-        if(!AllCF.ContainsKey("cf1")){ // demo/sim mode for two crazyflies 
-            GameObject cfob = GameObject.Find("cf1"); // temp ref for getting position -> ensure baselink is the only one
-            
-            // AllCF.Add(cfob.name,cfob);
-            // for testing only:
-            AllCF.Add("cf1",cfob);
-            Allnames.Add("cf1");
-            // GameObject cfobr = GameObject.Find("cf4"); // temp ref for getting position -> ensure baselink is the only one
-            // AllCF.Add("cf4",cfobr);
-            // Allnames.Add("cf4");
-            // Allnames.Add(cfob.name);
-            // debug.Log("Test mode is true, no-TF fetch called");
-        } // for object in the world tag , tag the ones called "cf#" as cf for ease of access later , maybe use a dictionary?
-    }
-    public void set_test(){
-        if(test == false){
-            test = true;
-        }
-        else{
-            test = false;
-        }
-    }
     void Start()
-    {   
-        ros = ROSConnection.GetOrCreateInstance(); // Get ROS connection static instance
-        ros.RegisterPublisher<Str>("/swarm_status");
-        ros.RegisterPublisher<Str>("/launch");
-        ros.RegisterPublisher<PathList>("/path_all");
-        ros.RegisterPublisher<Str>("/emergency");
+    {
 
-        ros.RegisterPublisher<PathList>("/path_all");
-        ros.RegisterPublisher<poseROS>("/hololens_pose");
-        ros.RegisterPublisher<PathList>("/path_all_crazyflie");
-        ros.RegisterPublisher<PathList>("/path_all_starling");
-        ros.RegisterPublisher<PoseArray>("/navgoals_crazyflie");
-        ros.RegisterPublisher<PoseArray>("/navgoals_starling");
+        root = GameObject.Find("cf1");
+
+        
+        ros = ROSConnection.GetOrCreateInstance(); // Get ROS connection static instance
+        RegisterPublisherSafely<Str>("/swarm_status");
+        RegisterPublisherSafely<Str>("/launch");
+        RegisterPublisherSafely<PathList>("/path_all");
+        RegisterPublisherSafely<Str>("/emergency");
+        RegisterPublisherSafely<PathList>("/path_all_crazyflie");
+        RegisterPublisherSafely<PathList>("/path_all_starling");
+        RegisterPublisherSafely<PoseArray>("/navgoals_crazyflie");
+        RegisterPublisherSafely<PoseStamped>("/UNITY/ORIGIN");
+        RegisterPublisherSafely<Str>("hololens/interaction_time");
+        RegisterPublisherSafely<PoseArray>("/navgoals_starling");
         // ros.RegisterRosService<Str>("/enable_execution_hl2",HandleExpMode);
-        ros.RegisterPublisher<poseROS>("/hololens_pose");
-        ros.RegisterPublisher<poseROS>("/mav_sim_service");
-        ros.RegisterPublisher<PoseArray>("/navgoal"); // publish an array of nav goal position for each drone
+        RegisterPublisherSafely<poseROS>("/hololens_pose");
+        RegisterPublisherSafely<PoseArray>("/navgoal"); // publish an array of nav goal position for each drone
         debug = GameObject.Find("Statexp")?.GetComponent<DebugUser>();
         if (debug == null)
         {
@@ -135,50 +92,107 @@ public class CF_server : MonoBehaviour
         }
         FallBack();
         origin_p = GameObject.Find("ROSExamples");
-        root = GameObject.Find("cf1");
-            
-        mocap_mode="SwarmTF";
-        AllCF.Add(root.name,root);
+        Tfr = origin_p.GetComponent<uniformTFROS>();
+        if (origin_p == null)
+        {
+            origin_p = this.gameObject; // Fallback to the object this script is attached to
+        }
+        UI_notify = origin_p.GetComponent<SceneEnabler>();
+        Mapping = origin_p.GetComponent<ARDmapper>();
+        if (Mapping == null)
+        {
+            debug.LogError("ARDmapper component not found on ROSExamples GameObject.");
+        }
+        if (root == null)
+        {
+            debug.Log("failed to find cf1 root ");   
+        }
+        AllCF.Add(root.name, root);
         Allnames.Add(root.name);
-        // await a few seconds to load/ge
-        // UseTFfetch(); // attempt first fetch at start
+    }
+    void GenerateMapHierarchy()
+    {
+        // check if the hierarchy already exists
+        Transform worldTracking = GameObject.Find("WorldLocking")?.transform;
+        if (worldTracking == null)
+        {
+            worldTracking = new GameObject("WorldLocking").transform;
+        }
+        Transform trackables = worldTracking.Find("Trackables");
+        if (trackables == null)
+        {
+            trackables = new GameObject("Trackables").transform;
+            trackables.SetParent(worldTracking);
+        }
+        Transform arMarker = trackables.Find("ARMarker");
+        if (arMarker == null)
+        {
+            arMarker = new GameObject("ARMarker").transform;
+            arMarker.SetParent(trackables);
+            arMarker.position = arMarker.position; // Adjust by 0.2032m on the y-axis
+        }
+
+        Transform rosExamples = arMarker.Find("ROSExamples");
+        if (rosExamples == null)
+        {
+            rosExamples = new GameObject("ROSExamples").transform;
+            rosExamples.SetParent(arMarker);
+        }
+        // Set the orientation of the parent to match the "map" GameObject
+        Transform mapTransform = rosExamples.Find("map");
+        if (mapTransform == null)
+        {
+            mapTransform = new GameObject("map").transform;
+            mapTransform.SetParent(rosExamples);
+        }
+        // Set the position of the hierarchy to (0.5, 0.5, 0)
+        worldTracking.position = new Vector3(0.5f, 0.5f, 0);
+        // Attach a copy of root called starling_test_1
+        GameObject emptyObject = new GameObject("starling_test_1");
+        emptyObject.transform.SetParent(mapTransform);
+        emptyObject.transform.localPosition = new Vector3(-0.05f, 1f, 0.05f);
+        debug.Log("Map hierarchy created with WorldLocking, Trackables, ARMarker, ROSExamples, and map.");
     }
 
-    // redone TF-fetch function(s):
-
-
-  
-    public void HandleExpMode(Str msg){
-        if(msg.data == "enable"){
-            experimental = false;
-        }
-        else{
-            experimental = true;
-        }
+    bool RegisterPublisherSafely<T>(string topicname) where T : Unity.Robotics.ROSTCPConnector.MessageGeneration.Message
+    {
+        // de-registers and registers existing topics in-case of existing server instance
+        // ros.Unsubscribe(topicname);
+        // }   
+        ros.RegisterPublisher<T>(topicname);
+        return true;
     }
-
     public void UseTFfetch()
     {
-        GameObject cf1 = GameObject.Find("cf1");
-        if (cf1 != null)
+
+        if (root != null)
         {
-            cf1.SetActive(true);
+            root.SetActive(true);
+        }
+        else
+        {
+            debug.Log("root/root not found in UseTFfetch.");
         }
         childtf = GameObject.Find("map");
         if (childtf != null)
         {
-            HandlePreMapObject(childtf);
+            Debug.Log("handling object detected");
+            debug.Log("handling object detected");
+            if (childtf.name != "cf1" && childtf.name != "CF1")
+            {
+                HandlePreMapObject(childtf);
+            }
         }
         else
         {
+            debug.Log("map TF was not found!");
             debug.Log("map tf not found");
         }
-
-        if (cf1 != null)
+        if (root != null)
         {
-            cf1.SetActive(false);
+            root.SetActive(false);
         }
-        
+
     }
 
     void ProcessChildren()
@@ -187,7 +201,8 @@ public class CF_server : MonoBehaviour
         {
             GameObject cfx = childtf.transform.GetChild(i).gameObject;
             debug.Log($"Child read: {cfx.name}");
-            if(cfx.name.Contains("cf")){
+            if (cfx.name.Contains("cf"))
+            {
                 HandleCrazyFlie(cfx);
             }
             else if (cfx.name.Contains("map"))
@@ -200,8 +215,6 @@ public class CF_server : MonoBehaviour
             }
         }
     }
-
-
     void HandleCrazyFlie(GameObject cfx)
     {
         if (AllCF.TryGetValue(cfx.name, out GameObject cfxobj))
@@ -211,7 +224,7 @@ public class CF_server : MonoBehaviour
         }
         else
         {
-            CreateNewObject(cfx,true);
+            CreateNewObject(cfx, true);
         }
     }
 
@@ -229,6 +242,7 @@ public class CF_server : MonoBehaviour
                 }
                 else
                 {
+                    Debug.Log("making new MAV object...");
                     CreateNewObject(cfx);
                 }
             }
@@ -236,19 +250,33 @@ public class CF_server : MonoBehaviour
         else
         {
             debug.Log("cfxr is null.");
-        }  
+        }
     }
     void HandleHoloLensObject(GameObject cfx)
     {
-        HLpose = ConvertRightHandedToLeftHandedVector(cfx.transform.position);
+        HLpose = cfx.transform.position;
         debug.Log("Recorded the position of the HoloLens 2");
+        
     }
+    // set to parent for the study only to have set positions/avoid errors 
     void UpdateExistingObject(GameObject cfx, GameObject cfxobj)
     {
-        // Vector3 unityWorldPosition = cfx.transform.position;
-        // Vector3 localPosition;
-        (Vector3 localPosition, Quaternion localRotation) = FromROS(cfx.transform.position, cfx.transform.rotation, parentTransform.position);
-        localPosition.y = .45f;
+        // Prevent continuous offset addition by always computing position relative to parent, not accumulating
+        Vector3 unityWorldPosition = cfx.transform.position;
+        Vector3 localPosition;
+        if (parentTransform != null)
+        {
+            // Set position relative to parent, not adding to current position
+            localPosition = parentTransform.position;
+        }
+        else
+        {
+            localPosition = unityWorldPosition;
+        }
+        // Ensure Y is slightly above 0 (0.25)
+        localPosition.y = 0.25f;
+        Quaternion localRotation = cfx.transform.rotation;
+        // Directly set the object's position and rotation (no accumulation)
         cfxobj.transform.position = localPosition;
         cfxobj.transform.rotation = localRotation;
     }
@@ -261,36 +289,45 @@ public class CF_server : MonoBehaviour
             float g = UnityEngine.Random.Range(0.5f, 1f);
             float b = UnityEngine.Random.Range(0.5f, 1f);
             color = new Color(r, g, b);
-            // Check if the color already exists in the list of selected colors
+            // see if the color already exists in the list of selected colors
             if (!selectedColors.Contains(color))
             {
                 colorExists = false;
                 selectedColors.Add(color);
             }
         }
-
         return color;
     }
-
-    void CreateNewObject(GameObject cfx,bool cf_type = false)
+    void CreateNewObject(GameObject cfx, bool cf_type = false)
     {
         debug.Log($"Creating new object---> {cfx.name}");
-
-        // Log the original position and rotation
         debug.Log($"Original position: {cfx.transform.position}, rotation: {cfx.transform.rotation.eulerAngles}");
-        // Vector3 unityWorldPosition = cfx.transform.position.From<FLU>();
-        // Find the correct parent transform
-        parentTransform = FindCorrectParentTransform();
-
+        parentTransform = Tfr.FindCorrectParentTransform();
+        if (parentTransform.position.y < 0)
+        {
+            if (parentTransform != null)
+            {
+                parentTransform.position = new Vector3(parentTransform.position.x,0, parentTransform.position.z);
+            }
+        }
         if (root != null && parentTransform != null && cf_type == false)// starling transformations
         {
-            
-            (Vector3 localPosition, Quaternion localRotation) = FromROS(cfx.transform.position, cfx.transform.rotation, parentTransform.position);
+            (Vector3 localPosition, Quaternion localRotation) = Tfr.FromROS(cfx.transform.position, cfx.transform.rotation,false);
             GameObject cfxr = Instantiate(root, localPosition, localRotation, parentTransform);
             Renderer renderer = cfxr.GetComponent<Renderer>();
             if (renderer != null)
             {
                 Color randomColor = GetBrightRandomColor();
+                // Enable MeshRenderer for cfxr and all its children
+                MeshRenderer meshRenderer = cfxr.GetComponent<MeshRenderer>();
+                if (meshRenderer != null)
+                {
+                    meshRenderer.enabled = true;
+                }
+                foreach (MeshRenderer childMeshRenderer in cfxr.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    childMeshRenderer.enabled = true;
+                }
                 renderer.material.color = randomColor;
                 renderer.material.SetColor("_WireColor", randomColor);
             }
@@ -314,17 +351,21 @@ public class CF_server : MonoBehaviour
             }
             AllCF[cfx.name] = cfxr;
             Allnames.Add(cfx.name);
+            // check for nullity
+            if (AllCF[cfx.name] == null)
+            {
+                Debug.LogError($"Failed to add starling to the stack -> {cfx.name}");
+            }
             debug.Log($"Successfully created interactable object for {cfx.name}, added to dictionary");
         }
         else
         {
             if (root == null)
                 debug.Log("Root prefab is not assigned.");
-            else{
-
+            else
+            {
                 Vector3 unityWorldPosition = cfx.transform.position;
                 Quaternion localRotation = cfx.transform.rotation;
-
                 GameObject cfxr = Instantiate(root, unityWorldPosition, localRotation);
                 Renderer renderer = cfxr.GetComponent<Renderer>();
                 if (renderer != null)
@@ -354,439 +395,341 @@ public class CF_server : MonoBehaviour
                 AllCF[cfx.name] = cfxr;
                 Allnames.Add(cfx.name);
                 debug.Log($"Successfully created interactable object for {cfx.name}, added to dictionary");
+                // brute force add this to recently interacted for study ; 
+                recently_interacted = cfxr.GetComponent<CF_interactable>();
             }
         }
     }
-    public (Vector3, Quaternion) FromROS(Vector3 ps, Quaternion rot,Vector3 parentTf,bool inverse = false)
+
+    public void disable_nav()
     {
-        Vector3 position;
-        Quaternion rotation;
-
-        if (!inverse)
-        {
-            position = new Vector3(-ps.y, 0.5f, ps.x) + parentTf; // ROS TO UNITY with fixed height
-            rotation = Quaternion.Inverse(rot);
-
-        }
-        else
-        {
-            position = new Vector3(ps.z, ps.x, -ps.y) -  parentTf; // UNITY TO ROS
-            rotation = Quaternion.Inverse(rot);
-        }
-        // Adjust the y position based on the specific requirements
-        // position.y = ps.y; // Set y to the original y value from the input position
-        return (position, rotation);
-    }
-    public void disable_nav(){
         // disable nav goal publishing:
         swarm_nav = false;
         debug.Log("disabled nav_goal tasking for swarms");
     }
-
-    Transform FindCorrectParentTransform()
+    public void AddPathManual()
     {
-        Transform worldTracking = GameObject.Find("WorldLocking")?.transform;
-        if (worldTracking == null)
+        // fetch the SELECTED object
+        // then call appendpath() on it 
+        if (recently_interacted == null)
         {
-            debug.Log("WorldLocking object not found in the scene.");
-            return null;
+            debug.LogError("No object recently interacted..");
+            return;
         }
-
-        Transform trackables = worldTracking.Find("Trackables");
-        if (trackables == null)
+        recently_interacted.ManualInstance();
+    }
+    public void RemovePathManual()
+    {
+        if (recently_interacted == null)
         {
-            debug.Log("Trackables object not found under WorldTracking.");
-            return null;
+            debug.LogError("No object recently interacted..");
+            return;
         }
-
-        Transform arMarker = null;
-        foreach (Transform child in trackables)
+        recently_interacted.DeleteLast();
+        debug.Log("succesfully removed the last placaed point");
+    }
+    public void ManualMode()
+    {
+        if (manualset == true)
         {
-            if (child.name.StartsWith("ARMarker"))
-            {
-                arMarker = child;
-                break;
-            }
-        }
-
-        if (arMarker == null)
-        {
-            debug.Log("No ARMarker found under Trackables.");
-            return null;
+            manualset = false;
+            debug.Log("set manual mode to false");
         }
         else
         {
-            arMarker.position = arMarker.position + new Vector3(-0.2032f, 0, 0); // Adjust by 0.2032m on the y-axis
+            manualset = true;
+            debug.Log("set manual mode to true");
         }
-
-        Transform rosExamples = arMarker.Find("ROSExamples");
-        if (rosExamples == null)
+        foreach (KeyValuePair<string, GameObject> cf in AllCF)
         {
-            debug.Log("ROSExamples not found under ARMarker.");
-            return null;
+            CF_interactable cfInteractable = cf.Value.GetComponent<CF_interactable>();
+            if (cfInteractable != null && manualset == true)
+            {
+                cfInteractable.manual = true;
+            }
+            else if (cfInteractable != null && manualset == false)
+            {
+                cfInteractable.manual = false;
+            }
         }
-
-
-        // Set the orientation of the parent to match the "map" GameObject
-        Transform mapTransform = GameObject.Find("map")?.transform;
-        if (mapTransform != null)
-        {
-            rosExamples.rotation = mapTransform.rotation;
-        }
-
-        debug.Log($"Found correct parent: {rosExamples.name}");
-        return rosExamples;
     }
-
-
-    void HandleTestMode()
+    private void FallBack()
     {
-        TEST_CF();
-        try
-        {
-            AllCF[root.name].name = root.name;
-            debug.Log("Check for cf1 was true, repositioned");
-        }
-        catch (KeyNotFoundException ex)
-        {
-            debug.Log("Check for cf1 was false, hiding the original object, enable it if debugging");
-            root.SetActive(false);
-        }
-        debug.Log("UseTFfetch finished successfully");
-    }
-
-    private void FallBack(){
         // debug.Log("fallback called; no update was sent t/o the ros-side");
-        if(emergency==false){
-            ros.Publish("/swarm_status",new Str("..."));
+        if (emergency == false)
+        {
+            ros.Publish("/swarm_status", new Str("..."));
         }
-        else{
+        else
+        {
             Emerg();
         }
     }
-    public void launch(){ // broadcast that we want to execute the uploaded trajectories (calls Fetch first then broadcast)
+    public void launch()
+    { // broadcast that we want to execute the uploaded trajectories (calls Fetch first then broadcast)
         debug.Log("Executing takeoff and land for the swarm");
-        ros.Publish("/launch",new Str("DEMO"));
+        ros.Publish("/launch", new Str("DEMO"));
         FallBack();
     }
-     // below handles the creation of 3D markers for Rviz/outside ROS visualizations on what the HoloLens sees as MAV's
-    private Marker market_init(int i){ // create a marker to publish using the id 
-        ros.RegisterPublisher<Marker>($"/CF_READ_{i}"); // use pose since marker results in buffer errors 
-        timeros = new TimeR((uint)(1+1),(uint)1);
-        Marker mark = new Marker(); // initialize the marker for later usage/publishing
-        mark.header.frame_id = "world";
-        mark.header.stamp = timeros;
-        mark.type=Marker.SPHERE;
-        mark.pose = new poseROS();
-        // mark.pose.orientation = new RosQuart();
-        mark.scale.x = 0.15f;
-        mark.scale.y = 0.1f;
-        mark.scale.z = 0.1f;
-        mark.color.a = 1;
-        mark.color.b = 1;
-        mark.id = i;
-        debug.Log($"created a marker publisher obj for with index {i}]");
-        return mark;
-    }
-
-    public void ROS_Pos_Read(){
-        List<Marker> markers_toPub = new List<Marker>();
-        int i=0;
-        foreach(KeyValuePair<string,GameObject> cf in AllCF){
-            Marker Cf_b = market_init(i); // create and return the marker 
-            Cf_b.pose.position = LeftToRightVect(cf.Value.transform.position).To<FLU>(); // set the positioin just as uploaded in the /pose
-            ros.Publish($"/CF_READ_{i}",Cf_b); // publish using the name set in market_Init(i) for hte ith sepcific marker 
-            debug.Log($"published : /CF_READ_{i}");
-            i++;
-        }
-    }   
     void callback_emergency(Empty response)
     {
         debug.Log("Crazyswarm emergency ros service succesfully called");
     }
-    public void Emerg(){// broadcast the emergency status in /swarm_stauts for the ros/linux side;
+    public void Emerg()
+    {// broadcast the emergency status in /swarm_stauts for the ros/linux side;
         debug.Log("the emergency function was called, broadcasting to swarm");
         //emergency = true; --> ENALBE IN CRAZYSWARM, DISABLED IN STARLING (WE HAVE REMOTE FAILSAFE)
-        ros.Publish("/emergency",new Str("EM"));
+        ros.Publish("/emergency", new Str("EM"));
     }
-    public void ExecuteAll(){ // broadcast that we want to execute the uploaded paths (calls Fetch first then broadcast)
+    public void ExecuteAll()
+    { // broadcast that we want to execute the uploaded paths (calls Fetch first then broadcast)
         debug.Log("Executing swarm paths");
-        if(swarm_nav = false){
-            ros.Publish("/launch",new Str("all"));// signals to MAVs to use the uploaded paths 
+        if (swarm_nav = false)
+        {
+            ros.Publish("/launch", new Str("all"));// signals to MAVs to use the uploaded paths 
         }
-        else{
-            ros.Publish("/launch",new Str("all_nav")); // nav signals to MAVs to use nav goal and use the uplaoded pose arrays
+        else
+        {
+            ros.Publish("/launch", new Str("all_nav")); // nav signals to MAVs to use nav goal and use the uplaoded pose arrays
         }
-        
+
         FallBack();
     }
-    public void Fetch(){ // broadcast that a new path all topic was released
-        debug.Log("calling fetch for the ros side [new path published]"); 
-        ros.Publish("/swarm_status",new Str("fetch"));
+    public void Fetch()
+    { // broadcast that a new path all topic was released
+        debug.Log("calling fetch for the ros side [new path published]");
+        ros.Publish("/swarm_status", new Str("fetch"));
         FallBack();
     }
-    public void End(){
-        debug.Log("calling end for swarm trajectories on the ros side [new path published]"); 
-        ros.Publish("/swarm_status",new Str("end"));
+    public void End()
+    {
+        debug.Log("calling end for swarm trajectories on the ros side [new path published]");
+        ros.Publish("/swarm_status", new Str("end"));
         FallBack();
     }
-    public void SwitchTF_type(){
-        // for debugging: switch from the mocap_optitrack translated world transform, to the one created by the crazyswarm 
-        // works if the hover_swarm.launch is set to mocap mode
-        mocap_mode = "SwarmTF";
-        debug.Log("switched mocap mode succesfully");
-    }
-    //-------------------------------------------------
-    // START OF: VOXL2  Starling implement for HoloLens 2 control
-    public void Optitrack_Mapping(){
-        // maps the origin of the hololens space in relation to the 1st initialized crazyflie and the 
-        // tf position of the hololens device (optitrack)
-        // a vector transform occurs from the position of and the position of the crazyflie/MAV
-        // converted to Unity-based vector3 first 
-        int transformLayer = LayerMask.NameToLayer("Transform");
-        Vector3 NewOrigin = GameObject.Find("NewOrigin").transform.position;
-        // Calculate the offset as the difference between the NewOrigin and the current position
-        Vector3 offset = NewOrigin - Vector3.zero;
-        // cube = GameObject.Find("NewOrigin");
-        // A re-allignment of all objects in the 3d-space is done to the new calculated origin
-        // foreach (GameObject obj in UnityEngine.Object.FindObjectsOfType(typeof(GameObject)))
-        // {
-        //     if (obj.layer == transformLayer && obj != cube)
-        //     {
-        //     obj.transform.localPosition = obj.transform.localPosition - offset;
-        //     // apply the rotation offset too
-        //     }
-        // }
-        // debug.Log("skipping optitrack map for now, ");
-        // current issues: Origin is shifted each time
-        // deleting (trsh button) and other functions do not abide by the original origin, (so path creation/etc. wont either
-    }
+    private DateTime interactionStartTime;
+    private bool timerStarted = false;
+    private List<DateTime> startTimes = new List<DateTime>(); // List to track all start times
+
 
     public void CullStrayPaths()
     {
-        // we handle paths that sometimes lose parent/object association and are stray (un-accessible with code)
+        // Find and destroy only truly stray paths
         GameObject[] allobjs = UnityEngine.Object.FindObjectsOfType<GameObject>();
-        foreach(GameObject obj in allobjs)
+        foreach (GameObject obj in allobjs)
         {
-            if(obj.activeInHierarchy && obj.name.Contains("Path_"))
+            if (obj.activeInHierarchy && obj.name.Contains("Path_"))
             {
-                // remove the object and handle 
                 Destroy(obj);
             }
         }
         debug.Log("removed all stray objects");
-        //    for(Object obj in )
+        UseTFfetch();
     }
-
-    public void AprilTagORIGIN(){
+    private bool isCF1Hidden = false; // Global flag to track CF1 visibility
+    public void AprilTagORIGIN()
+    {
+        GameObject cf1 = GameObject.Find("CF1") ?? GameObject.Find("cf1");
+        if (cf1 != null && !isCF1Hidden) // Check if CF1 exists and is not already hidden
+        {
+            Debug.Log("Found CF1 object - hiding it...");
+            cf1.SetActive(false);
+            isCF1Hidden = true; // Set the flag to prevent re-enabling CF1
+            cf1.GetComponent<CF_interactable>().origin_setup = true;
+            // Also remove from the AllCF dictionary if present
+            if (AllCF.ContainsKey("CF1") || AllCF.ContainsKey("cf1"))
+            {
+                string key = AllCF.ContainsKey("CF1") ? "CF1" : "cf1";
+                AllCF.Remove(key);
+                Debug.Log($"Removed {key} from AllCF dictionary");
+            }
+        }
         GameObject OriginMark = GameObject.Find("NewOrigin");
+        if (OriginMark == null)
+        {
+            debug.LogError("NewOrigin not found - cannot set April Tag origin");
+            return;
+        }
         var tempTransform = new GameObject().transform;
-        tempTransform.parent = OriginMark.transform; // anchor is parented to the detected QR Code transform with a position offset
+        tempTransform.parent = OriginMark.transform; // Anchor is parented to the detected QR Code transform with a position offset
         tempTransform.localPosition = Vector3.zero;
-        // tempTransform.localRotation = Quaternion.Euler(0, 0, 0); // Rotate OriginMark by 90 degrees on the y-axis
+        tempTransform.localRotation = Quaternion.Euler(0, 0, 0); // Rotate OriginMark by 90 degrees on the y-axis
         tempTransform.parent = null;
         transform.parent = tempTransform;
         tempTransform.position = OriginMark.transform.position;
         tempTransform.rotation = OriginMark.transform.rotation;
         debug.Log("April Tag tracked OBJ rotated");
     }
-    public void Publish_Paths(){
-        List<Path> paths_crazyflie = new List<Path>();
-        List<Path> paths_starling = new List<Path>();
-        List<string> cf_ids = new List<string>();
-        List<string> starling_ids = new List<string>();
-        // the dictionary contains all the objects/MAV represents, here we seperate and publish to the respective handler for either UAV
-        foreach (KeyValuePair<string, GameObject> cf in AllCF) // we seperate both of the MAVs types to handle their respective methods of control (optitrack vs PX4)
+    /*─────────────────────────────────────────────────────────────*/
+    /*  main publisher for MAV PATHS                                       
+    /*─────────────────────────────────────────────────────────────*/
+    public void Publish_Paths()
+    {
+        Transform parentTf = Tfr.FindCorrectParentTransform();
+        Vector3 originPos = parentTf ? parentTf.position : Vector3.zero;
+        var pathsCF = new List<Path>();
+        var pathsST = new List<Path>();
+        var idsCF = new List<string>();
+        var idsST = new List<string>();
+        foreach (KeyValuePair<string, GameObject> kv in AllCF)
         {
-            Path pathrc = cf.Value.GetComponent<CF_interactable>().public_path;
-            if (cf.Value.name.Contains("cf"))
+            CF_interactable inter = kv.Value.GetComponent<CF_interactable>();
+            if (inter == null || inter.public_path == null ||
+                inter.public_path.poses == null || inter.public_path.poses.Length == 0)
+                continue;   // nothing to send
+
+            // Reset color before collision check
+            if (inter.objects_path != null)
             {
-                paths_crazyflie.Add(pathrc);
-                cf_ids.Add(cf.Key);
+                foreach (var obj in inter.objects_path)
+                {
+                    var rend = obj.GetComponent<Renderer>();
+                    if (rend != null)
+                    {
+                        rend.material.color = Color.white; // or your default color
+                    }
+                }
             }
-            else
+
+            int i = 0;
+            var posut = inter.public_path.poses;
+            bool hasCollision = false;
+            foreach (var poseStamped in posut)
             {
-                paths_starling.Add(pathrc);
-                starling_ids.Add(cf.Key);
+                Vector3 pos = poseStamped.pose.position.From<FLU>();
+                if (Mapping.CheckCollision(pos))
+                {
+                    Debug.Log($"Collision detected for {kv.Key} at {pos}");
+                    hasCollision = true;
+                    var cfInteractable = kv.Value.GetComponent<CF_interactable>();
+                    if (cfInteractable != null && cfInteractable.objects_path != null && i < cfInteractable.objects_path.Count)
+                    {
+                        var rend = cfInteractable.objects_path[i].GetComponent<Renderer>();
+                        if (rend != null)
+                        {
+                            rend.material.color = Color.red;
+                        }
+                    }
+                    break;
+                }
+                i++;
             }
-        }   
-        int indexx = 0;
-        //PathList published_all_cf = new PathList(paths_crazyflie.Count, paths_crazyflie.ToArray(), cf_ids.ToArray());
-        PathList published_all_star = new PathList(paths_starling.Count, paths_starling.ToArray(), starling_ids.ToArray());
-
-         //foreach (Path pathr in paths_crazyflie.ToArray())
-        //{
-         //   indexx += 1;
-         //   string topicname = cf_ids[indexx - 1] + "_path_starling";
-            // ros.RegisterPublisher<Path>(topicname);
-         //   ros.Publish(topicname, pathr);
-        //}
-
-        foreach (Path pathr in paths_starling.ToArray())
-        {
-            indexx += 1;
-            string topicname = starling_ids[indexx - 1] + "_path_starling";
-            // ros.RegisterPublisher<Path>(topicname);
-            ros.Publish(topicname, pathr);
+            if (hasCollision)
+                continue;
+            Path outPath = new Path(inter.public_path.header, posut);
+            if (kv.Key.Contains("cf"))          // Crazyflie bucket
+            {
+                pathsCF.Add(outPath);
+                idsCF.Add(kv.Key);
+            }
+            else                                // Starling / PX4 bucket
+            {
+                pathsST.Add(outPath);
+                idsST.Add(kv.Key);
+            }
         }
+        if (pathsST.Count > 0)
+            ros.Publish("/path_all_starling",
+                new PathList(pathsST.Count, pathsST.ToArray(), idsST.ToArray()));
 
-        // if (paths_crazyflie.Count > 0)
-        // {
-        //    ros.Publish("/path_all_crazyflie", published_all_cf);
-        // }
-        // else
-        // {
-        //    debug.Log("No crazyflie paths were detected");
-        // }
-
-        if (paths_starling.Count > 0)
-        {
-            ros.Publish("/path_all_starling", published_all_star);
-        }
-        else
-        {
-            debug.Log("No starling/PX4 MAV paths were detected");
-        }
+        Debug.Log("Paths published with single parent-origin offset.");
     }
-    // public void Simulate_Path(){
-    //     // a customer MAV-simulation is visualized with a small 3D-DRONE
-    //     // following the path with physics applied to it
-    //     poseROS currentpose = new poseROS();
-    //     currentpose.position = starling.transform.position.To<FLU>();
-    //     // publish the current position of the starling to a specific service/topic call, this will create a 
-    //     // call for the px4 gazebo simulation (sitl simulation) to start and the starling local position is published and updated on the hololens 
-    //     // ros.RegisterPublisher<poseROS>("/mav_sim_service");
-    //     // ros.Publish("/mav_sim_service",currentpose);
-    //     // ros.Subscribe<poseROS>("/mav_sim_feedback",SimAV);
-    // }  
-    public bool CheckPath(){
-        foreach(KeyValuePair<string,GameObject> cf in AllCF){
-                Path path = cf.Value.GetComponent<CF_interactable>().public_path;
-            foreach(PoseStamped posed in path.poses){
-                if(SpatialCollide(posed.pose.position.From<FLU>())){
-                    debug.Log("Collision detected for CF: " + cf.Key);
+    private bool CheckPathForCollisions(Path path)
+    {
+        Debug.Log($"Checking path for collisions");
+        foreach (PoseStamped poseStamped in path.poses)
+        {
+            Vector3 position = poseStamped.pose.position.From<FLU>();
+            // Call ARDmapper's collision check
+            if (Mapping.CheckCollision(position))
+            {
+                debug.Log($"CALLED COLLISION CHECK FOR {position}");
+                return true;
+            }
+        }
+        return false;
+    }
+    public bool CheckPath()
+    {
+        Debug.Log("Checking collisions for ALL paths");
+        foreach (KeyValuePair<string, GameObject> cf in AllCF)
+        {
+            if (cf.Value == null)
+            {
+                Debug.LogWarning($"GameObject is null for CF {cf.Key}");
+                continue;
+            }
+            CF_interactable interactable = cf.Value.GetComponent<CF_interactable>();
+            if (interactable == null)
+            {
+                Debug.LogWarning($"CF_interactable component missing on {cf.Key}");
+                continue;
+            }
+            if (interactable.public_path == null || interactable.public_path.poses == null)
+            {
+                Debug.LogWarning($"public_path or poses is null for {cf.Key}");
+                continue;
+            }
+            foreach (PoseStamped posed in interactable.public_path.poses)
+            {
+                Vector3 pos = posed.pose.position.From<FLU>();
+                // Cap Z to 3 feet (0.9144 meters)
+                if (pos.z > 0.9144f)
+                {
+                    pos.z = 0.9144f;
+                }
+                if (SpatialCollide(pos))
+                {
+                    debug.Log($"Collision detected for CF: {cf.Key}");
                     return true;
                 }
             }
         }
         return false;
     }
-    public bool SpatialCollide(Vector3 pointofcontact){
-        // Convert the point of contact from world space to local space
-        // Vector3 localPoint = cube.transform.InverseTransformPoint(pointofcontact);
-        // // Check if the Boundary object is not null and has a MeshCollider component
-        // if (Boundary != null && Boundary.GetComponent<MeshCollider>() != null)
-        // {
-        //     Check if the local point is inside the spatial mesh
-        //     if (Boundary.GetComponent<MeshCollider>().bounds.Contains(localPoint))
-        //     {
-        //         return true;
-        //         debug.Log("Point is inside the spatial mesh");
-        //     }
-        //     else
-        //     {
-        //         debug.Log("Point is outside the spatial mesh");
-        //         return false;
-        //     }
-        // }
-        // else
-        // {
-        //     debug.Log("Boundary object or MeshCollider component is null");
-        // }
-        return false;
-    }
-   
-
-    public void Delete_Paths(){ // alternative to pathvisual delete, since we have access to all the CF's here;
-        debug.Log("path deletion called");
-        foreach(KeyValuePair<string,GameObject> cf in AllCF){
-            cf.Value.GetComponent<CF_interactable>().DeletePath();
-            debug.Log($"accessed {cf.Value.name} for deletion of path");
+    public bool SpatialCollide(Vector3 pointofcontact)
+    {
+        if (Mapping == null)
+        {
+            Debug.LogWarning("Mapping is null in SpatialCollide");
+            return false;
         }
-        debug.Log("all path's were deleted");
-        CullStrayPaths();
-        debug.Log("Stray path's were deleted");
+        return Mapping.CheckCollision(pointofcontact);
     }
-    // ^  TODO: fix paths not deleted on re-couritine/interacted again [they become null and inaccessible], also edit interaction to allow for continuing 
-    // a path instead of restarting
-    public void NavSwarm_Goal(){
-        // we call publish paths but with the command flag as navgoal
-        // on the ros side we will handle the removing of middle points nad only get the first and last point as the nav goal start and end
-        // positions
-        PoseArray poseArray_cf = new PoseArray();
-        PoseArray poseArray_star = new PoseArray();
-
-        List<poseROS> temparr_cf = new List<poseROS>();
-        List<poseROS> temparr_star = new List<poseROS>();
-
-        poseArray_cf.header.frame_id = "map";
-        poseArray_star.header.frame_id = "map";
+    public void Delete_Paths()
+    {
+        debug.Log("path deletion called");
         foreach (KeyValuePair<string, GameObject> cf in AllCF)
         {
-            if (cf.Value.name.Contains("cf")){
-                poseROS pose = new poseROS();
-                pose.position = cf.Value.transform.position.To<FLU>();
-                pose.orientation = cf.Value.transform.rotation.To<FLU>();
-                temparr_cf.Add(pose);
+            if (cf.Value == null)
+            {
+                debug.LogError($"ERROR ON DELETE_PATHS: GameObject is null for CF {cf.Key}");
+                continue;
             }
-            else{
-                poseROS pose = new poseROS();
-                pose.position = cf.Value.transform.position.To<FLU>();
-                pose.orientation = cf.Value.transform.rotation.To<FLU>();
-                temparr_star.Add(pose);
+            var cfInteractable = cf.Value.GetComponent<CF_interactable>();
+            if (cfInteractable == null)
+            {
+                debug.LogError($"ERROR ON DELETE_PATHS: CF_interactable is null for CF {cf.Key}");
+                continue;
             }
+            // --- remove the old visual/mesh path ------------------------------
+            cfInteractable.DeletePath();
+            // --- QUICK-FIX: ensure public_path is never null -------------------
+            cfInteractable.public_path = new Path
+            {
+                header = new RosMessageTypes.Std.HeaderMsg             // optional – keep your usual frame_id
+                {
+                    frame_id = "map"
+                },
+                poses = Array.Empty<PoseStamped>()                      // safe, empty array
+            };
+            debug.Log($"accessed {cf.Value.name} for deletion of path and re-initialised");
         }
-        // the nav gaol is the current spot of the 3d-interactable,
-        // each tied to a cf as we do in the path creation
-        // slate for publishing:
-        poseArray_cf.poses = temparr_cf.ToArray();   
-        poseArray_star.poses = temparr_star.ToArray();   
-        ros.Publish("/navgoals_crazyflie", poseArray_cf); // publish an array of nav goal position for each drone
-        ros.Publish("/navgoals_starling", poseArray_star); // publish an array of nav goal position for each drone
-        swarm_nav = true;
+        debug.Log("all paths were deleted");
+        CullStrayPaths();
+        debug.Log("stray paths were deleted");
     }
-    private Vector3 ConvertRightHandedToLeftHandedVector(Vector3 rightHandedVector)
-    {      // keep the z since it is uniform, but convert the rest and multiply by *-1
-    // the inputted ros vector3 was (X=ros_Y*-1,Y=ros_Z,Z=ros_X)
-        //Vector3 From_ROSVECT= new Vector3(rightHandedVector.y*-1,rightHandedVector.z,rightHandedVector.x*-1);
-        return rightHandedVector;
-      //  return From_ROSVECT;w
-    } // works currently, Z and Y are kept positive but swapped, x is inverted [ X Y Z ] -> [-X Z Y] 
-    private Vector3 LeftToRightVect(Vector3 leftVect){
-        // original: Vector3(rightHandedVector.z*1,rightHandedVector.y*1,rightHandedVector.x*1); // conversion is done by swapping the z and y axis of the input
-        // the inputted ros vector3 was (X=ros_Y*-1,Y=ros_Z,Z=ros_X) 
-        // keep the z coordinate positive, since that is uniform, but convert the x and y accordingly & multiply by -1: 
-        // return new Vector3(leftVect.x,leftVect.y*-1,leftVect.z); // conversion is done by swapping the z and y axis of the input
-        debug.Log("returned vector3 def");
-        return leftVect;
-    }
-    // SWARM CO-OPERATION METHODS: 
-    // the following methods attmept to novice swarm-controls, a series of commands executed in unison based on placed waypoints and 
-    // environmental information from the environment, Only works with the StarlingSwarm
-    // public void Swarm_Group(){ --> removed for time-sake, all control methods will be multi-UAV/swarm based
-    //     // we activate a method of swarm intelligence where the swarm 
-    //     // controls two Crazyflies at the same time by selecting them using a button
-    //     // or assigning them to groups
-    //     List<GameObject> selectedCFs = new List<GameObject>();
-    //     List<string> selectedCFNames = new List<string>();
-    //     debug.Log("Selected Crazyflies:");
-    //     foreach (string cfName in selectedCFNames)
-    //     {
-            
-    //         debug.Log($"name: {cfName}, interacted:");
-    //     }
-    // }
-    private Vector3 ToVector(Point Msg){
-        // OrientRS = Msg.orientation.From<FLU>();
-        return Msg.From<FLU>();
-        // returnpu LocalTrzansform(Msg.From<FLU>());
-    }
+
+    // the major issue is the invertion of X and Z axis on the unity side for outgoing paths
+    // east-side facing elements and bootup : 
 }
-// code-refactor needed, think about using a namespace/mega class here in c#, that handles each object/path, etc. 
-// reduce the number of for loops and while loops, write custom Path[] message type on both sides for lesser loops and lag
-// Keep note, on the linux side; Path[] == PathList.msg , where the subclass name is .paths
-// achieved near-ground truth call for cf_posmin, Optitrack is detecting it as being above (0.5 meters, instead of 0/near zero for the Z-axis, )
-// reminder to start the hololens at the x & y position labeled by the pink tape, (small offset to the right is detected too)
-// face the door when starting app
-// look into how to fix the tf transform 
-// begin interface/re-strucuture of code <- do not restruct until end, need working demo!!
