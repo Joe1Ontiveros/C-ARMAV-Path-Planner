@@ -59,7 +59,7 @@ namespace MixedReality.Toolkit.Examples
 
         [SerializeField] 
         [Tooltip("A Unity event that will be raised when any keyword is recognized.")]
-        private UnityEvent globalEvent;
+        public UnityEvent globalEvent = new UnityEvent();
 
         private KeywordRecognitionSubsystem keywordRecognitionSubsystem;
 

@@ -330,8 +330,14 @@ public class CF_interactable : MonoBehaviour
         if (Interactable == null)
             Interactable = gameObject;
 
-        cflist ??= new List<PoseStamped>();
         objects_path ??= new List<GameObject>();
+
+        // Recover poses from existing public_path, if any, rather than an isolated list
+        List<PoseStamped> currentPoses = new List<PoseStamped>();
+        if (public_path != null && public_path.poses != null)
+        {
+            currentPoses.AddRange(public_path.poses);
+        }
 
         Vector3 worldPos = Interactable.transform.position;
         Quaternion worldRot = Interactable.transform.rotation;
@@ -339,12 +345,12 @@ public class CF_interactable : MonoBehaviour
 
         Header header;
         var rosStamped = BuildRosPoseStamped(objects_path.Count, worldPos, worldRot, out header);
-        cflist.Add(rosStamped);
+        currentPoses.Add(rosStamped);
 
         var pathObj = SpawnPathPoint(objects_path.Count, lastPos, worldPos, worldRot);
         objects_path.Add(pathObj);
 
-        public_path = new Path(header, cflist.ToArray());
+        public_path = new Path(header, currentPoses.ToArray());
 
         debug.Log($"ManualInstance: Added path point at {worldPos} (total: {objects_path.Count})");
     }
@@ -493,9 +499,7 @@ private GameObject SpawnPathPoint(int index, Vector3 lastWorldPos, Vector3 world
         lr.SetPosition(1, pathobj.transform.position);
     }
 
-    objects_path.Add(pathobj);
-
-    // Note: posestamps is not available in this context, so public_path assignment is handled in IllustratePath
+    // REMOVED 'objects_path.Add(pathobj);' because it's called by callers already.
 
     return pathobj;
 }

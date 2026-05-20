@@ -12,8 +12,8 @@ PlayerSettings:
   targetDevice: 2
   useOnDemandResources: 0
   accelerometerFrequency: 60
-  companyName: DefaultCompany
-  productName: SwarmARD_v4
+  companyName: ARISELAB
+  productName: SwarmARD_STUDY
   defaultCursor: {fileID: 0}
   cursorHotspot: {x: 0, y: 0}
   m_SplashScreenBackgroundColor: {r: 0.13725491, g: 0.12156863, b: 0.1254902, a: 1}
@@ -75,6 +75,7 @@ PlayerSettings:
   androidMinimumWindowWidth: 400
   androidMinimumWindowHeight: 300
   androidFullscreenMode: 1
+  androidAutoRotationBehavior: 1
   defaultIsNativeResolution: 1
   macRetinaSupport: 1
   runInBackground: 0
@@ -136,8 +137,13 @@ PlayerSettings:
     16:10: 1
     16:9: 1
     Others: 1
-  bundleVersion: .4
-  preloadedAssets: []
+  bundleVersion: 1.0
+  preloadedAssets:
+  - {fileID: 11400000, guid: 619df1e65b6654d42a22c4708113d70b, type: 2}
+  - {fileID: 11400000, guid: eee44e6517f9c4041bec811b8632d67b, type: 2}
+  - {fileID: -3834620567112762958, guid: 8530e3d921be4564896aede5388a11d0, type: 2}
+  - {fileID: 1947605552088330076, guid: b3ad2d11d14fa84489b292165bbd1800, type: 2}
+  - {fileID: 11400000, guid: e61946fb8f8ff5e418d6ebb56cca2034, type: 2}
   metroInputSource: 0
   wsaTransparentSwapchain: 0
   m_HolographicPauseOnTrackingLoss: 1
@@ -677,6 +683,8 @@ PlayerSettings:
   platformCapabilities:
     WindowsStoreApps:
       Microphone: true
+      GazeInput: True
+      SystemManagement: True
       SpatialPerception: true
       InternetClient: true
       WebCam: true
@@ -728,7 +736,7 @@ PlayerSettings:
   luminVersion:
     m_VersionCode: 1
     m_VersionName: 
-  apiCompatibilityLevel: 6
+  apiCompatibilityLevel: 3
   activeInputHandler: 2
   windowsGamepadBackendHint: 0
   cloudProjectId: 

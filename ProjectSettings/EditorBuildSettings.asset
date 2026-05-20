@@ -5,9 +5,12 @@ EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Scenes:
-  - enabled: 1
+  - enabled: 0
     path: Assets/ROS_SwarmARD_1.unity
     guid: b4bc968238fb2294c95bfae6ad1923e6
+  - enabled: 1
+    path: Assets/DINOSwarmdraw_2.unity
+    guid: 6e44eb96a7403b04cb7e238cd83d397a
   m_configObjects:
     UnityEditor.XR.ARKit.ARKitSettings: {fileID: 11400000, guid: 89eeb540f7557fd4fad18c4acba0c8cb, type: 2}
     com.unity.input.settings: {fileID: 11400000, guid: e61946fb8f8ff5e418d6ebb56cca2034, type: 2}

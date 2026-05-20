@@ -92,11 +92,11 @@ public class CF_server : MonoBehaviour
         }
         FallBack();
         origin_p = GameObject.Find("ROSExamples");
-        Tfr = origin_p.GetComponent<uniformTFROS>();
         if (origin_p == null)
         {
             origin_p = this.gameObject; // Fallback to the object this script is attached to
         }
+        Tfr = origin_p.GetComponent<uniformTFROS>();
         UI_notify = origin_p.GetComponent<SceneEnabler>();
         Mapping = origin_p.GetComponent<ARDmapper>();
         if (Mapping == null)
@@ -597,7 +597,7 @@ public class CF_server : MonoBehaviour
             foreach (var poseStamped in posut)
             {
                 Vector3 pos = poseStamped.pose.position.From<FLU>();
-                if (Mapping.CheckCollision(pos))
+            if (Mapping != null && Mapping.CheckCollision(pos))
                 {
                     Debug.Log($"Collision detected for {kv.Key} at {pos}");
                     hasCollision = true;
@@ -641,7 +641,7 @@ public class CF_server : MonoBehaviour
         {
             Vector3 position = poseStamped.pose.position.From<FLU>();
             // Call ARDmapper's collision check
-            if (Mapping.CheckCollision(position))
+            if (Mapping != null && Mapping.CheckCollision(position))
             {
                 debug.Log($"CALLED COLLISION CHECK FOR {position}");
                 return true;
